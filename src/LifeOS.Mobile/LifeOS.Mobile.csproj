@@ -21,41 +21,41 @@
     <WindowsPackageType>None</WindowsPackageType>
 
     <SupportedOSPlatformVersion
-      Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+        Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
       24.0
     </SupportedOSPlatformVersion>
 
     <SupportedOSPlatformVersion
-      Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+        Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
       10.0.17763.0
     </SupportedOSPlatformVersion>
 
     <TargetPlatformMinVersion
-      Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+        Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
       10.0.17763.0
     </TargetPlatformMinVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <MauiIcon
-      Include="Resources\AppIcon\appicon.svg"
-      ForegroundFile="Resources\AppIcon\appiconfg.svg"
-      Color="#6C5CE7" />
+        Include="Resources\AppIcon\appicon.svg"
+        ForegroundFile="Resources\AppIcon\appiconfg.svg"
+        Color="#6C5CE7" />
 
     <MauiSplashScreen
-      Include="Resources\Splash\splash.svg"
-      Color="#6C5CE7"
-      BaseSize="128,128" />
+        Include="Resources\Splash\splash.svg"
+        Color="#6C5CE7"
+        BaseSize="128,128" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference
-      Include="Microsoft.Maui.Controls"
-      Version="10.0.60" />
+        Include="Microsoft.Maui.Controls"
+        Version="10.0.60" />
 
     <PackageReference
-      Include="CommunityToolkit.Mvvm"
-      Version="8.4.2" />
+        Include="CommunityToolkit.Mvvm"
+        Version="8.4.2" />
   </ItemGroup>
 
   <ItemGroup>
