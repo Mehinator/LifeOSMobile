@@ -1,0 +1,130 @@
+using SQLite;
+
+namespace LifeOS.Mobile.Infrastructure.Persistence;
+
+public abstract class RecordBase
+{
+    [PrimaryKey] public string Id { get; set; } = string.Empty;
+    public long CreatedAtUtcMs { get; set; }
+    public long UpdatedAtUtcMs { get; set; }
+    public long? DeletedAtUtcMs { get; set; }
+}
+
+[Table("Tasks")]
+public sealed class TaskRecord : RecordBase
+{
+    public string Title { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    [Indexed] public int Status { get; set; }
+    public int Priority { get; set; }
+    [Indexed] public long? DueDateUtcMs { get; set; }
+    [Indexed] public string? GoalId { get; set; }
+    [Indexed] public int? LifeArea { get; set; }
+    public long? CompletedAtUtcMs { get; set; }
+    public int SortOrder { get; set; }
+}
+
+[Table("Goals")]
+public sealed class GoalRecord : RecordBase
+{
+    public string Title { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public int Importance { get; set; }
+    public long? TargetDateUtcMs { get; set; }
+    [Indexed] public int LifeArea { get; set; }
+    [Indexed] public int Status { get; set; }
+    public long? CompletedAtUtcMs { get; set; }
+}
+
+[Table("Habits")]
+public sealed class HabitRecord : RecordBase
+{
+    public string Title { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    [Indexed] public int LifeArea { get; set; }
+    public string StartDate { get; set; } = string.Empty;
+    public bool IsActive { get; set; }
+}
+
+[Table("HabitCompletions")]
+public sealed class HabitCompletionRecord : RecordBase
+{
+    [Indexed] public string HabitId { get; set; } = string.Empty;
+    [Indexed] public string CompletionDate { get; set; } = string.Empty;
+    public long CompletedAtUtcMs { get; set; }
+}
+
+[Table("BrainDumpEntries")]
+public sealed class BrainDumpRecord : RecordBase
+{
+    public string RawText { get; set; } = string.Empty;
+    public int? Classification { get; set; }
+    public double? ClassificationConfidence { get; set; }
+    [Indexed] public int ProcessingStatus { get; set; }
+    public long? ProcessedAtUtcMs { get; set; }
+    public string? CreatedEntityId { get; set; }
+    public string? CreatedEntityType { get; set; }
+    public string? AiProvider { get; set; }
+    public string? FailureMessage { get; set; }
+}
+
+[Table("Notes")]
+public sealed class NoteRecord : RecordBase
+{
+    public string Title { get; set; } = string.Empty;
+    public string Content { get; set; } = string.Empty;
+}
+
+[Table("DailyPlans")]
+public sealed class DailyPlanRecord : RecordBase
+{
+    [Indexed] public string PlanDate { get; set; } = string.Empty;
+    public long GeneratedAtUtcMs { get; set; }
+    public int GenerationSource { get; set; }
+    public string Summary { get; set; } = string.Empty;
+}
+
+[Table("DailyPlanItems")]
+public sealed class DailyPlanItemRecord : RecordBase
+{
+    [Indexed] public string DailyPlanId { get; set; } = string.Empty;
+    public int ItemType { get; set; }
+    public string SourceEntityId { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public int Rank { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public bool IsCompleted { get; set; }
+}
+
+[Table("WeeklyReviews")]
+public sealed class WeeklyReviewRecord : RecordBase
+{
+    [Indexed] public string WeekStartDate { get; set; } = string.Empty;
+    public string WeekEndDate { get; set; } = string.Empty;
+    public int CompletedTaskCount { get; set; }
+    public int MissedActivityCount { get; set; }
+    public double HabitConsistency { get; set; }
+    public string GoalProgressSummary { get; set; } = string.Empty;
+    public string Observations { get; set; } = string.Empty;
+    public string Recommendations { get; set; } = string.Empty;
+    public int GenerationSource { get; set; }
+    public long GeneratedAtUtcMs { get; set; }
+}
+
+[Table("LifeBalanceSnapshots")]
+public sealed class LifeBalanceRecord : RecordBase
+{
+    [Indexed] public string SnapshotDate { get; set; } = string.Empty;
+    public double? CareerScore { get; set; }
+    public double? HealthScore { get; set; }
+    public double? LearningScore { get; set; }
+    public double? PersonalDevelopmentScore { get; set; }
+    public double? OverallScore { get; set; }
+}
+
+[Table("SchemaVersions")]
+public sealed class SchemaVersionRecord
+{
+    [PrimaryKey] public int Version { get; set; }
+    public long AppliedAtUtcMs { get; set; }
+}

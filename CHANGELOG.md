@@ -1,0 +1,61 @@
+# Changelog
+
+## 0.1.8 - NuGet portability fix
+
+- Removed Central Package Management (`Directory.Packages.props`).
+- Added explicit `Version` values to every `PackageReference`.
+- Explicitly disabled inherited Central Package Management in `Directory.Build.props`.
+- Prevents NU1010 when the repository is placed below another folder containing NuGet central package settings or when Visual Studio fails to load the central file.
+- Application display version updated to 0.1.8.
+
+## 0.1.7 - Usable first-run dashboard and navigation
+
+- Added a permanently visible navigation sidebar on Windows and a flyout menu on mobile.
+- Added direct Dashboard actions for Brain Dump, Tasks, Goals, and Habits.
+- Removed the duplicated Dashboard heading.
+- Replaced misleading automatic empty-plan generation with an explicit first-run state.
+- Added clear empty states for plans, habits, goals, and Life Balance.
+- Prevented plan generation when no task or habit exists.
+- Removed fixed-height nested collections from the Dashboard to avoid blank space and clipping.
+- Added localized application header/subtitle and system-language default selection.
+
+## 0.1.6 - MAUI UI compile fixes
+
+- Fixed nullable `DateTimeOffset?` inference in task and goal editors.
+- Removed control/helper name collisions for `Label`, `Entry`, `Editor`, and `Picker`.
+- Fixed MAUI binding formatting by using explicit `Binding` objects.
+- Fixed picker `ItemsSource` conversion from generic collections to a concrete list.
+- Applied the same binding-format correction to Dashboard, Goals, and Habits pages.
+- Kept the successful core/API build and 11 passing application tests from 0.1.5.
+
+## 0.1.5 - Correct framework-specific restore
+
+- Fixed `NETSDK1005` for referenced `net10.0` projects.
+- Removed `-p:TargetFramework=...` from MAUI restore commands.
+- Windows and Android scripts now build core/API/tests first.
+- MAUI builds perform their own correct framework-aware restore.
+- Native `dotnet` failures now stop PowerShell scripts immediately.
+
+## 0.1.4 - Workload portability fix
+
+- Removed the active `global.json` that pinned `workloadVersion` to `10.0.302`.
+- Added `global.json.example` without a workload-version pin.
+- Prevented Visual Studio/MSBuild SDK resolver failures on machines where that exact workload set is unavailable.
+- Kept the MAUI `Application` namespace-collision fix from 0.1.3.
+
+## 0.1.3 - 2026-07-30
+
+- Fixed the `LifeOS.Application` namespace collision with `Microsoft.Maui.Controls.Application`.
+- Added explicit MAUI `Application` aliases in app, theme, and settings code.
+- Pinned the repository to .NET SDK 10.0.300 and workload set 10.0.302.
+- Added single-command Windows and Android build scripts.
+- Added the product phase roadmap and release gates.
+- Kept Tizen outside the target frameworks and build scripts.
+
+## 0.1.2
+
+- Added workload diagnostics and OS-specific MAUI targets.
+
+## 0.1.1
+
+- Fixed Application-layer compile errors and updated the OpenAPI dependency.

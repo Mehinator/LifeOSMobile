@@ -1,0 +1,14 @@
+{
+  "solution": {
+    "path": "LifeOS.sln",
+    "projects": [
+      "src/LifeOS.Domain/LifeOS.Domain.csproj",
+      "src/LifeOS.Contracts/LifeOS.Contracts.csproj",
+      "src/LifeOS.Application/LifeOS.Application.csproj",
+      "src/LifeOS.Mobile.Infrastructure/LifeOS.Mobile.Infrastructure.csproj",
+      "src/LifeOS.Api.Infrastructure/LifeOS.Api.Infrastructure.csproj",
+      "src/LifeOS.Api/LifeOS.Api.csproj",
+      "tests/LifeOS.Application.Tests/LifeOS.Application.Tests.csproj"
+    ]
+  }
+}

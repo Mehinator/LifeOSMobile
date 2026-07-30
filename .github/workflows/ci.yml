@@ -1,0 +1,28 @@
+name: LifeOS Core CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install static-validation dependency
+        run: python -m pip install pygments==2.20.0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Static validation
+        run: python scripts/static_validate.py
+      - name: Restore
+        run: dotnet restore LifeOS.Core.slnf
+      - name: Build
+        run: dotnet build LifeOS.Core.slnf --configuration Release --no-restore
+      - name: Test
+        run: dotnet test tests/LifeOS.Application.Tests/LifeOS.Application.Tests.csproj --configuration Release --no-build

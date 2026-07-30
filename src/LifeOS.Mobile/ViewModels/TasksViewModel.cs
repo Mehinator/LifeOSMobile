@@ -1,0 +1,71 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LifeOS.Application.Services;
+using LifeOS.Domain.Entities;
+using LifeOS.Domain.Enums;
+
+namespace LifeOS.Mobile.ViewModels;
+
+public sealed record GoalChoice(Guid? Id,string Title);
+
+public sealed partial class TasksViewModel(TaskService service,GoalService goals) : BaseViewModel
+{
+    public ObservableCollection<TaskItem> Items { get; } = new();
+    public ObservableCollection<GoalChoice> GoalChoices { get; } = new();
+    [ObservableProperty] private string _editorTitle=string.Empty;
+    [ObservableProperty] private string _description=string.Empty;
+    [ObservableProperty] private int _selectedPriorityIndex=1;
+    [ObservableProperty] private int _selectedStatusIndex;
+    [ObservableProperty] private int _selectedAreaIndex;
+    [ObservableProperty] private GoalChoice? _selectedGoal;
+    [ObservableProperty] private bool _useDueDate;
+    [ObservableProperty] private DateTime _dueDate=DateTime.Today;
+    [ObservableProperty] private bool _showCompleted;
+    [ObservableProperty] private Guid? _editingId;
+    public bool IsEditing=>EditingId.HasValue;
+
+    [RelayCommand] public Task LoadAsync()=>RunAsync(async()=>
+    {
+        Replace(Items,await service.GetAllAsync(ShowCompleted));
+        var choices=new List<GoalChoice>{new(null,"—")};
+        choices.AddRange((await goals.GetAllWithProgressAsync()).Select(x=>new GoalChoice(x.Goal.Id,x.Goal.Title)));
+        var selectedGoalId=SelectedGoal?.Id;
+        GoalChoices.Clear();
+        foreach(var x in choices)GoalChoices.Add(x);
+        SelectedGoal=GoalChoices.FirstOrDefault(x=>x.Id==selectedGoalId)??GoalChoices.FirstOrDefault();
+    });
+
+    [RelayCommand] private Task SaveAsync()=>RunAsync(async()=>
+    {
+        var priority=(TaskPriority)Math.Clamp(SelectedPriorityIndex,0,3);
+        var area=SelectedAreaIndex==0?null:(LifeArea?)(SelectedAreaIndex-1);
+        DateTimeOffset? due = UseDueDate
+            ? new DateTimeOffset(
+                DateTime.SpecifyKind(
+                    DueDate.Date.AddHours(23).AddMinutes(59),
+                    DateTimeKind.Local))
+                .ToUniversalTime()
+            : null;
+        var status=(WorkItemStatus)Math.Clamp(SelectedStatusIndex,0,2);
+        if(EditingId.HasValue)
+            await service.UpdateAsync(EditingId.Value,EditorTitle,Description,priority,due,SelectedGoal?.Id,area,status);
+        else
+            await service.CreateAsync(EditorTitle,priority,due,SelectedGoal?.Id,area,Description,status);
+        ClearEditor();Replace(Items,await service.GetAllAsync(ShowCompleted));
+    });
+
+    [RelayCommand] private void Edit(TaskItem item)
+    {
+        EditingId=item.Id;EditorTitle=item.Title;Description=item.Description??string.Empty;SelectedPriorityIndex=(int)item.Priority;SelectedStatusIndex=(int)item.Status;
+        SelectedAreaIndex=item.LifeArea.HasValue?(int)item.LifeArea.Value+1:0;UseDueDate=item.DueDateUtc.HasValue;DueDate=item.DueDateUtc?.LocalDateTime.Date??DateTime.Today;
+        SelectedGoal=GoalChoices.FirstOrDefault(x=>x.Id==item.GoalId)??GoalChoices.FirstOrDefault();OnPropertyChanged(nameof(IsEditing));
+    }
+
+    [RelayCommand] private Task ToggleAsync(TaskItem item)=>RunAsync(async()=>{await service.SetStatusAsync(item.Id,item.Status==WorkItemStatus.Completed?WorkItemStatus.Pending:WorkItemStatus.Completed);Replace(Items,await service.GetAllAsync(ShowCompleted));});
+    [RelayCommand] private Task DeleteAsync(TaskItem item)=>RunAsync(async()=>{await service.DeleteAsync(item.Id);Replace(Items,await service.GetAllAsync(ShowCompleted));});
+    [RelayCommand] private void Cancel(){ClearEditor();}
+    [RelayCommand] private Task RefreshAsync()=>LoadAsync();
+    private void ClearEditor(){EditingId=null;EditorTitle=Description=string.Empty;SelectedPriorityIndex=1;SelectedStatusIndex=0;SelectedAreaIndex=0;UseDueDate=false;DueDate=DateTime.Today;SelectedGoal=GoalChoices.FirstOrDefault();OnPropertyChanged(nameof(IsEditing));}
+    private static void Replace<T>(ObservableCollection<T> target,IEnumerable<T> source){target.Clear();foreach(var item in source)target.Add(item);}
+}
