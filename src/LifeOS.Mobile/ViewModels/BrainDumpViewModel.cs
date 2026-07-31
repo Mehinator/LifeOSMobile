@@ -7,36 +7,86 @@ using LifeOS.Mobile.Services;
 
 namespace LifeOS.Mobile.ViewModels;
 
-public sealed partial class BrainDumpViewModel(BrainDumpService service,LocalizationService text) : BaseViewModel
+public sealed partial class BrainDumpViewModel(
+    BrainDumpService service,
+    MemoryService memoryService,
+    LocalizationService text,
+    LifeContextService context) : BaseViewModel
 {
     public ObservableCollection<BrainDumpEntry> RecentEntries { get; } = new();
 
-    [ObservableProperty] private string _inputText=string.Empty;
-    [ObservableProperty] private string _resultText=string.Empty;
+    [ObservableProperty] private string _inputText = string.Empty;
+    [ObservableProperty] private string _resultText = string.Empty;
     [ObservableProperty] private bool _hasResult;
-
-    [RelayCommand] public Task LoadAsync()=>RunAsync(async()=>Replace(RecentEntries,await service.GetRecentAsync()));
+    [ObservableProperty] private bool _canSaveAsMemory;
+    [ObservableProperty] private string _memorySaveStatus = string.Empty;
+    private string _pendingMemoryText = string.Empty;
+    private string _pendingMemoryTitle = string.Empty;
 
     [RelayCommand]
-    private Task ProcessAsync()=>RunAsync(async()=>
+    public Task LoadAsync() => RunAsync(async () => Replace(RecentEntries, await service.GetRecentAsync()));
+
+    [RelayCommand]
+    private Task ProcessAsync() => RunAsync(async () =>
     {
-        if(string.IsNullOrWhiteSpace(InputText))throw new InvalidOperationException(text["CaptureHint"]);
-        var result=await service.ProcessAsync(InputText,text.Language);
-        var classification=result.Classification switch
+        if (string.IsNullOrWhiteSpace(InputText))
         {
-            LifeOS.Domain.Enums.BrainDumpClassification.Task=>text["ClassTask"],
-            LifeOS.Domain.Enums.BrainDumpClassification.Goal=>text["ClassGoal"],
-            LifeOS.Domain.Enums.BrainDumpClassification.Habit=>text["ClassHabit"],
-            _=>text["ClassNote"]
+            throw new InvalidOperationException(text["CaptureHint"]);
+        }
+
+        var capturedText = InputText.Trim();
+        var result = await service.ProcessAsync(capturedText, text.Language);
+        var classification = result.Classification switch
+        {
+            LifeOS.Domain.Enums.BrainDumpClassification.Task => text["ClassTask"],
+            LifeOS.Domain.Enums.BrainDumpClassification.Goal => text["ClassGoal"],
+            LifeOS.Domain.Enums.BrainDumpClassification.Habit => text["ClassHabit"],
+            _ => text["ClassNote"]
         };
-        ResultText=$"{text["Result"]}: {classification} — {result.Title}";
-        HasResult=true;InputText=string.Empty;
-        Replace(RecentEntries,await service.GetRecentAsync());
+        var provider = string.IsNullOrWhiteSpace(result.Entry.AiProvider)
+            ? text["GeneratedLocally"]
+            : $"{text["GeneratedBy"]}: {result.Entry.AiProvider}";
+        ResultText = $"{text["Result"]}: {classification} — {result.Title}\n{provider}";
+        HasResult = true;
+        _pendingMemoryText = capturedText;
+        _pendingMemoryTitle = result.Title;
+        CanSaveAsMemory = result.Classification == LifeOS.Domain.Enums.BrainDumpClassification.Note;
+        MemorySaveStatus = string.Empty;
+        InputText = string.Empty;
+        context.MarkMeaningfulActivity();
+        Replace(RecentEntries, await service.GetRecentAsync());
     });
 
-    private static void Replace<T>(ObservableCollection<T> target,IEnumerable<T> source)
+
+    [RelayCommand]
+    private Task SaveAsMemoryAsync() => RunAsync(async () =>
+    {
+        if (!CanSaveAsMemory || string.IsNullOrWhiteSpace(_pendingMemoryText))
+        {
+            return;
+        }
+
+        await memoryService.CreateExplicitAsync(
+            _pendingMemoryTitle,
+            _pendingMemoryText,
+            _pendingMemoryTitle,
+            LifeOS.Domain.Enums.MemoryKind.Memory,
+            LifeOS.Domain.Enums.MemoryScope.LongTerm,
+            LifeOS.Domain.Enums.MemorySensitivity.Private,
+            3,
+            null,
+            null);
+        CanSaveAsMemory = false;
+        MemorySaveStatus = text["CaptureSavedToMemory"];
+        context.MarkMeaningfulActivity();
+    });
+
+    private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> source)
     {
         target.Clear();
-        foreach(var item in source)target.Add(item);
+        foreach (var item in source)
+        {
+            target.Add(item);
+        }
     }
 }

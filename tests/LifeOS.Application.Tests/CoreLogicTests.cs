@@ -88,4 +88,78 @@ public sealed class CoreLogicTests
         Assert.Equal("Learn English: 50%", review.GoalProgressSummary);
     }
 
+    [Fact]
+    public void Unknown_habit_days_pause_streak_but_explicit_skip_ends_it()
+    {
+        var today = new DateOnly(2026, 7, 31);
+        var resolutions = new Dictionary<DateOnly, ActivityResolution>
+        {
+            [today] = ActivityResolution.Unknown,
+            [today.AddDays(-1)] = ActivityResolution.Completed,
+            [today.AddDays(-3)] = ActivityResolution.Completed,
+            [today.AddDays(-4)] = ActivityResolution.Skipped,
+            [today.AddDays(-5)] = ActivityResolution.Completed
+        };
+
+        Assert.Equal(2, HabitService.CalculateResolvedStreak(
+            resolutions,
+            today,
+            today.AddDays(-10)));
+    }
+
+    [Fact]
+    public void Confirming_memory_converts_inference_to_confirmed_inference()
+    {
+        var now = new DateTimeOffset(2026, 7, 31, 10, 0, 0, TimeSpan.Zero);
+        var memory = new MemoryNode(
+            "Morning focus",
+            "I may focus better in the morning.",
+            "Possible morning preference",
+            MemoryKind.Preference,
+            FactStatus.Inference,
+            MemoryScope.LongTerm,
+            MemorySensitivity.Private,
+            3,
+            .7m,
+            now,
+            isUserConfirmed: false);
+
+        memory.Confirm(now.AddMinutes(1));
+
+        Assert.True(memory.IsUserConfirmed);
+        Assert.Equal(FactStatus.ConfirmedInference, memory.FactStatus);
+        Assert.Equal(now.AddMinutes(1), memory.LastConfirmedAtUtc);
+    }
+
+    [Fact]
+    public void Task_planning_metadata_is_clamped_to_a_valid_session()
+    {
+        var now = new DateTimeOffset(2026, 7, 31, 10, 0, 0, TimeSpan.Zero);
+        var task = new TaskItem(
+            "Practice English",
+            TaskPriority.High,
+            now,
+            estimatedMinutes: 20,
+            minimumSessionMinutes: 90,
+            canBeSplit: true);
+
+        Assert.Equal(20, task.EstimatedMinutes);
+        Assert.Equal(20, task.MinimumSessionMinutes);
+    }
+
+    [Fact]
+    public void Daily_check_in_keeps_morning_and_evening_evidence_separate()
+    {
+        var now = new DateTimeOffset(2026, 7, 31, 5, 30, 0, TimeSpan.Zero);
+        var checkIn = new DailyCheckIn(new DateOnly(2026, 7, 31), now);
+
+        checkIn.SetMorning("Finish the release", DailyEnergyLevel.High, now);
+        checkIn.SetEvening("Release finished; documentation remains.", now.AddHours(12));
+
+        Assert.True(checkIn.HasMorningCheckIn);
+        Assert.True(checkIn.HasEveningCheckIn);
+        Assert.Equal(DailyEnergyLevel.High, checkIn.MorningEnergy);
+        Assert.Contains("documentation", checkIn.EveningReflection, StringComparison.OrdinalIgnoreCase);
+    }
+
 }

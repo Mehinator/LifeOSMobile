@@ -102,13 +102,13 @@ public sealed class ResilientAiClient(HttpClient httpClient, IUserPrivacySetting
         var orderedTasks=context.Tasks.OrderByDescending(x=>x.LocalScore).ToArray();
         foreach(var task in orderedTasks.Take(3))
             items.Add(new PlanningItem(task.Id,PlanItemType.TopPriority,task.Title,rank++,
-                fa?"براساس فوریت، اولویت و موعد انجام":"Based on urgency, priority, and due date"));
+                fa?"براساس فوریت، اولویت و موعد انجام":"Based on urgency, priority, and due date", task.EstimatedMinutes));
         foreach(var task in orderedTasks.Skip(3).Take(2))
             items.Add(new PlanningItem(task.Id,PlanItemType.RecommendedTask,task.Title,rank++,
-                fa?"پیشنهاد مناسب پس از اولویت‌های اصلی":"A useful next action after the top priorities"));
+                fa?"پیشنهاد مناسب پس از اولویت‌های اصلی":"A useful next action after the top priorities", task.EstimatedMinutes));
         foreach(var habit in context.Habits.Where(x=>!x.CompletedToday).Take(2))
             items.Add(new PlanningItem(habit.Id,PlanItemType.SuggestedHabit,habit.Title,rank++,
-                fa?"برای حفظ پیوستگی عادت":"To protect habit consistency"));
+                fa?"برای حفظ پیوستگی عادت":"To protect habit consistency", 10));
         return new PlanningAdvice(fa?"برنامه امروز براساس داده‌های محلی ساخته شد.":"Today's plan was created from local data.",items,"local",false);
     }
 
@@ -133,7 +133,7 @@ public sealed class ResilientAiClient(HttpClient httpClient, IUserPrivacySetting
             {
                 if(habitCount>=2||!habitById.TryGetValue(suggestion.SourceId,out var habit)||habit.CompletedToday)continue;
                 habitCount++;
-                result.Add(new PlanningItem(habit.Id,type,habit.Title,result.Count+1,CleanReason(suggestion.Reason)));
+                result.Add(new PlanningItem(habit.Id,type,habit.Title,result.Count+1,CleanReason(suggestion.Reason),10));
             }
             else
             {
@@ -148,7 +148,7 @@ public sealed class ResilientAiClient(HttpClient httpClient, IUserPrivacySetting
                     if(recommendedCount>=2)continue;
                     recommendedCount++;
                 }
-                result.Add(new PlanningItem(task.Id,type,task.Title,result.Count+1,CleanReason(suggestion.Reason)));
+                result.Add(new PlanningItem(task.Id,type,task.Title,result.Count+1,CleanReason(suggestion.Reason),task.EstimatedMinutes));
             }
             if(result.Count==7)break;
         }

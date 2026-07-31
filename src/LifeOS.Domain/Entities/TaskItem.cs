@@ -7,8 +7,20 @@ public sealed class TaskItem : Entity
 {
     private TaskItem(Guid id) : base(id) { }
 
-    public TaskItem(string title, TaskPriority priority, DateTimeOffset now, DateTimeOffset? dueDateUtc = null,
-        Guid? goalId = null, LifeArea? lifeArea = null, string? description = null, Guid? id = null) : base(id)
+    public TaskItem(
+        string title,
+        TaskPriority priority,
+        DateTimeOffset now,
+        DateTimeOffset? dueDateUtc = null,
+        Guid? goalId = null,
+        LifeArea? lifeArea = null,
+        string? description = null,
+        Guid? id = null,
+        int estimatedMinutes = 30,
+        bool canBeSplit = true,
+        int minimumSessionMinutes = 10,
+        PreferredTimeOfDay preferredTimeOfDay = PreferredTimeOfDay.Any,
+        EnergyRequirement requiredEnergy = EnergyRequirement.Medium) : base(id)
     {
         SetTitle(title, now);
         Priority = priority;
@@ -16,6 +28,7 @@ public sealed class TaskItem : Entity
         GoalId = goalId;
         LifeArea = lifeArea;
         Description = Normalize(description);
+        SetPlanningMetadata(estimatedMinutes, canBeSplit, minimumSessionMinutes, preferredTimeOfDay, requiredEnergy);
         SetAudit(now, now, null);
     }
 
@@ -28,9 +41,25 @@ public sealed class TaskItem : Entity
     public LifeArea? LifeArea { get; private set; }
     public DateTimeOffset? CompletedAtUtc { get; private set; }
     public int SortOrder { get; private set; }
+    public int EstimatedMinutes { get; private set; } = 30;
+    public int MinimumSessionMinutes { get; private set; } = 10;
+    public bool CanBeSplit { get; private set; } = true;
+    public PreferredTimeOfDay PreferredTimeOfDay { get; private set; }
+    public EnergyRequirement RequiredEnergy { get; private set; } = EnergyRequirement.Medium;
 
-    public void Edit(string title, string? description, TaskPriority priority, DateTimeOffset? dueDateUtc,
-        Guid? goalId, LifeArea? lifeArea, DateTimeOffset now)
+    public void Edit(
+        string title,
+        string? description,
+        TaskPriority priority,
+        DateTimeOffset? dueDateUtc,
+        Guid? goalId,
+        LifeArea? lifeArea,
+        DateTimeOffset now,
+        int? estimatedMinutes = null,
+        bool? canBeSplit = null,
+        int? minimumSessionMinutes = null,
+        PreferredTimeOfDay? preferredTimeOfDay = null,
+        EnergyRequirement? requiredEnergy = null)
     {
         SetTitle(title, now);
         Description = Normalize(description);
@@ -38,6 +67,12 @@ public sealed class TaskItem : Entity
         DueDateUtc = dueDateUtc;
         GoalId = goalId;
         LifeArea = lifeArea;
+        SetPlanningMetadata(
+            estimatedMinutes ?? EstimatedMinutes,
+            canBeSplit ?? CanBeSplit,
+            minimumSessionMinutes ?? MinimumSessionMinutes,
+            preferredTimeOfDay ?? PreferredTimeOfDay,
+            requiredEnergy ?? RequiredEnergy);
         Touch(now);
     }
 
@@ -54,19 +89,52 @@ public sealed class TaskItem : Entity
         Touch(now);
     }
 
+    private void SetPlanningMetadata(
+        int estimatedMinutes,
+        bool canBeSplit,
+        int minimumSessionMinutes,
+        PreferredTimeOfDay preferredTimeOfDay,
+        EnergyRequirement requiredEnergy)
+    {
+        EstimatedMinutes = Math.Clamp(estimatedMinutes, 1, 1440);
+        CanBeSplit = canBeSplit;
+        MinimumSessionMinutes = Math.Clamp(minimumSessionMinutes, 1, EstimatedMinutes);
+        PreferredTimeOfDay = preferredTimeOfDay;
+        RequiredEnergy = requiredEnergy;
+    }
+
     private void SetTitle(string title, DateTimeOffset now)
     {
-        if (string.IsNullOrWhiteSpace(title)) throw new ArgumentException("Task title is required.", nameof(title));
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            throw new ArgumentException("Task title is required.", nameof(title));
+        }
+
         Title = title.Trim();
         Touch(now);
     }
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    public static TaskItem Rehydrate(Guid id, string title, string? description, WorkItemStatus status,
-        TaskPriority priority, DateTimeOffset? dueDateUtc, Guid? goalId, LifeArea? lifeArea,
-        DateTimeOffset? completedAtUtc, int sortOrder, DateTimeOffset createdAtUtc,
-        DateTimeOffset updatedAtUtc, DateTimeOffset? deletedAtUtc)
+    public static TaskItem Rehydrate(
+        Guid id,
+        string title,
+        string? description,
+        WorkItemStatus status,
+        TaskPriority priority,
+        DateTimeOffset? dueDateUtc,
+        Guid? goalId,
+        LifeArea? lifeArea,
+        DateTimeOffset? completedAtUtc,
+        int sortOrder,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset updatedAtUtc,
+        DateTimeOffset? deletedAtUtc,
+        int estimatedMinutes = 30,
+        bool canBeSplit = true,
+        int minimumSessionMinutes = 10,
+        PreferredTimeOfDay preferredTimeOfDay = PreferredTimeOfDay.Any,
+        EnergyRequirement requiredEnergy = EnergyRequirement.Medium)
     {
         var item = new TaskItem(id)
         {
@@ -78,7 +146,12 @@ public sealed class TaskItem : Entity
             GoalId = goalId,
             LifeArea = lifeArea,
             CompletedAtUtc = completedAtUtc,
-            SortOrder = sortOrder
+            SortOrder = sortOrder,
+            EstimatedMinutes = Math.Clamp(estimatedMinutes, 1, 1440),
+            CanBeSplit = canBeSplit,
+            MinimumSessionMinutes = Math.Clamp(minimumSessionMinutes, 1, Math.Max(1, estimatedMinutes)),
+            PreferredTimeOfDay = preferredTimeOfDay,
+            RequiredEnergy = requiredEnergy
         };
         item.SetAudit(createdAtUtc, updatedAtUtc, deletedAtUtc);
         return item;

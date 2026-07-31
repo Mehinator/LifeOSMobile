@@ -10,9 +10,11 @@ public sealed class App : MauiApplication
 
     public App(
         IServiceProvider services,
-        ThemeService theme)
+        ThemeService theme,
+        LifeContextService context)
     {
         _services = services;
+        context.BeginSession();
 
         Resources = new ResourceDictionary();
         theme.ApplyResources(Resources, theme.IsDark);

@@ -97,6 +97,23 @@ internal static class Ui
         return control;
     }
 
+
+    public static Grid SettingRow(string label, View control)
+    {
+        var grid = new Grid
+        {
+            ColumnSpacing = 12,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Auto }
+            }
+        };
+        grid.Add(Label(label), 0, 0);
+        grid.Add(control, 1, 0);
+        return grid;
+    }
+
     public static Border Card(View content)
     {
         var control = new Border
@@ -194,6 +211,24 @@ internal static class Ui
 
     public static IReadOnlyList<string> Statuses(LocalizationService text) =>
         [text["Pending"], text["InProgress"], text["Completed"]];
+
+    public static IReadOnlyList<string> PreferredTimes(LocalizationService text) =>
+        [text["AnyTime"], text["Morning"], text["Afternoon"], text["Evening"]];
+
+    public static IReadOnlyList<string> EnergyLevels(LocalizationService text) =>
+        [text["EnergyLow"], text["EnergyMedium"], text["EnergyHigh"]];
+
+    public static IReadOnlyList<string> MemoryKinds(LocalizationService text) =>
+        [text["MemoryKindMemory"], text["Preference"], text["Constraint"], text["Decision"], text["Event"], text["Person"], text["Place"], text["Skill"], text["Topic"]];
+
+    public static IReadOnlyList<string> MemoryScopes(LocalizationService text) =>
+        [text["Temporary"], text["Working"], text["LongTerm"]];
+
+    public static IReadOnlyList<string> SensitivityLevels(LocalizationService text) =>
+        [text["Normal"], text["Private"], text["Sensitive"]];
+
+    public static IReadOnlyList<string> MemoryRelations(LocalizationService text) =>
+        [text["RelatedTo"], text["Supports"], text["Blocks"], text["CausedBy"], text["PartOf"], text["PreferredFor"], text["OccurredAt"]];
 }
 
 
@@ -222,6 +257,8 @@ internal sealed class PlanItemTypeTextConverter(LocalizationService text) : IVal
         PlanItemType.TopPriority => text["TopPriority"],
         PlanItemType.RecommendedTask => text["RecommendedTask"],
         PlanItemType.SuggestedHabit => text["SuggestedHabit"],
+        PlanItemType.GoalStep => text["GoalStep"],
+        PlanItemType.CoachMission => text["CoachMission"],
         _ => string.Empty
     };
 
@@ -269,6 +306,31 @@ internal sealed class HabitActionTextConverter(LocalizationService text) : IValu
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is true ? text["Reopen"] : text["Complete"];
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+
+internal sealed class HabitResolutionTextConverter(LocalizationService text) : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
+    {
+        ActivityResolution.Completed => text["CompletedToday"],
+        ActivityResolution.Skipped => text["SkippedToday"],
+        _ => text["UnknownToday"]
+    };
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+internal sealed class NullableConsistencyTextConverter(LocalizationService text) : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is decimal number
+            ? $"{text["Consistency"]}: {number:0.#}%"
+            : $"{text["Consistency"]}: {text["NoResolvedDays"]}";
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();

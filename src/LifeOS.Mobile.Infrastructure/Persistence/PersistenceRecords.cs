@@ -22,6 +22,11 @@ public sealed class TaskRecord : RecordBase
     [Indexed] public int? LifeArea { get; set; }
     public long? CompletedAtUtcMs { get; set; }
     public int SortOrder { get; set; }
+    public int EstimatedMinutes { get; set; } = 30;
+    public int MinimumSessionMinutes { get; set; } = 10;
+    public bool CanBeSplit { get; set; } = true;
+    public int PreferredTimeOfDay { get; set; }
+    public int RequiredEnergy { get; set; } = 1;
 }
 
 [Table("Goals")]
@@ -54,6 +59,15 @@ public sealed class HabitCompletionRecord : RecordBase
     public long CompletedAtUtcMs { get; set; }
 }
 
+[Table("HabitActivities")]
+public sealed class HabitActivityRecord : RecordBase
+{
+    [Indexed] public string HabitId { get; set; } = string.Empty;
+    [Indexed] public string ActivityDate { get; set; } = string.Empty;
+    [Indexed] public int Resolution { get; set; }
+    public long RecordedAtUtcMs { get; set; }
+}
+
 [Table("BrainDumpEntries")]
 public sealed class BrainDumpRecord : RecordBase
 {
@@ -81,6 +95,7 @@ public sealed class DailyPlanRecord : RecordBase
     [Indexed] public string PlanDate { get; set; } = string.Empty;
     public long GeneratedAtUtcMs { get; set; }
     public int GenerationSource { get; set; }
+    public string ProviderName { get; set; } = string.Empty;
     public string Summary { get; set; } = string.Empty;
 }
 
@@ -93,6 +108,7 @@ public sealed class DailyPlanItemRecord : RecordBase
     public string Title { get; set; } = string.Empty;
     public int Rank { get; set; }
     public string Reason { get; set; } = string.Empty;
+    public int PlannedMinutes { get; set; }
     public bool IsCompleted { get; set; }
 }
 
@@ -108,6 +124,7 @@ public sealed class WeeklyReviewRecord : RecordBase
     public string Observations { get; set; } = string.Empty;
     public string Recommendations { get; set; } = string.Empty;
     public int GenerationSource { get; set; }
+    public string ProviderName { get; set; } = string.Empty;
     public long GeneratedAtUtcMs { get; set; }
 }
 
@@ -127,4 +144,74 @@ public sealed class SchemaVersionRecord
 {
     [PrimaryKey] public int Version { get; set; }
     public long AppliedAtUtcMs { get; set; }
+}
+
+
+[Table("MemoryNodes")]
+public sealed class MemoryNodeRecord : RecordBase
+{
+    public string Title { get; set; } = string.Empty;
+    public string OriginalText { get; set; } = string.Empty;
+    public string Summary { get; set; } = string.Empty;
+    [Indexed] public int Kind { get; set; }
+    [Indexed] public int FactStatus { get; set; }
+    [Indexed] public int Scope { get; set; }
+    public int Sensitivity { get; set; }
+    public int Importance { get; set; }
+    public double Confidence { get; set; }
+    public long RecordedAtUtcMs { get; set; }
+    public long? OccurredAtUtcMs { get; set; }
+    public long? ValidFromUtcMs { get; set; }
+    public long? ValidUntilUtcMs { get; set; }
+    public long? LastConfirmedAtUtcMs { get; set; }
+    [Indexed] public bool IsUserConfirmed { get; set; }
+}
+
+[Table("MemoryEdges")]
+public sealed class MemoryEdgeRecord : RecordBase
+{
+    [Indexed] public string SourceNodeId { get; set; } = string.Empty;
+    [Indexed] public string TargetNodeId { get; set; } = string.Empty;
+    public int RelationType { get; set; }
+    public double Strength { get; set; }
+    public double Confidence { get; set; }
+    [Indexed] public bool IsUserConfirmed { get; set; }
+}
+
+[Table("HabitCoachPrograms")]
+public sealed class HabitCoachProgramRecord : RecordBase
+{
+    [Indexed] public string HabitId { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string MinimumVersion { get; set; } = string.Empty;
+    public int DailyMinuteBudget { get; set; }
+    [Indexed] public int Status { get; set; }
+    public long StartedAtUtcMs { get; set; }
+    public int ExperiencePoints { get; set; }
+    public int RecoveryCount { get; set; }
+}
+
+[Table("CoachMissions")]
+public sealed class CoachMissionRecord : RecordBase
+{
+    [Indexed] public string ProgramId { get; set; } = string.Empty;
+    [Indexed] public string ScheduledDate { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public int EstimatedMinutes { get; set; }
+    [Indexed] public int Status { get; set; }
+    public int? Score { get; set; }
+    public string Reflection { get; set; } = string.Empty;
+    public long? CompletedAtUtcMs { get; set; }
+}
+
+[Table("DailyCheckIns")]
+public sealed class DailyCheckInRecord : RecordBase
+{
+    [Indexed] public string Date { get; set; } = string.Empty;
+    public string MorningFocus { get; set; } = string.Empty;
+    public int MorningEnergy { get; set; }
+    public long? MorningCompletedAtUtcMs { get; set; }
+    public string EveningReflection { get; set; } = string.Empty;
+    public long? EveningCompletedAtUtcMs { get; set; }
 }

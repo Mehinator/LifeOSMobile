@@ -16,36 +16,83 @@ public sealed class DashboardPage : ContentPage
         Title = text["Dashboard"];
         Ui.StylePage(this, text);
 
+        var welcome = Ui.Label(string.Empty, 18, true);
+        welcome.SetBinding(Label.TextProperty, nameof(DashboardViewModel.WelcomeMessage));
+        var aiStatus = Ui.Secondary(string.Empty, 12);
+        aiStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.AiStatusText));
+        var capacity = Ui.Secondary(string.Empty, 12);
+        capacity.SetBinding(Label.TextProperty, nameof(DashboardViewModel.CapacityText));
+        var contextCard = Ui.Card(new VerticalStackLayout
+        {
+            Spacing = 5,
+            Children = { welcome, aiStatus, capacity }
+        });
+
+        var morningFocus = Ui.Editor(text["MorningFocus"], nameof(DashboardViewModel.MorningFocus));
+        morningFocus.MinimumHeightRequest = 70;
+        var energy = Ui.Picker(
+            text["EnergyToday"],
+            Ui.EnergyLevels(text),
+            nameof(DashboardViewModel.SelectedEnergyIndex));
+        var saveMorning = Ui.Primary(text["SaveMorningCheckIn"]);
+        saveMorning.Command = vm.SaveMorningCommand;
+        var morningStatus = Ui.Secondary(string.Empty, 11);
+        morningStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.MorningStatus));
+        var morningCard = Ui.Card(new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children =
+            {
+                Ui.Label(text["MorningCheckIn"], 18, true),
+                morningFocus,
+                energy,
+                saveMorning,
+                morningStatus
+            }
+        });
+        morningCard.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.ShowMorningCheckIn));
+
+        var eveningReflection = Ui.Editor(
+            text["EveningReflection"],
+            nameof(DashboardViewModel.EveningReflection));
+        eveningReflection.MinimumHeightRequest = 70;
+        var saveEvening = Ui.Primary(text["SaveEveningCheckIn"]);
+        saveEvening.Command = vm.SaveEveningCommand;
+        var eveningStatus = Ui.Secondary(string.Empty, 11);
+        eveningStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.EveningStatus));
+        var eveningCard = Ui.Card(new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children =
+            {
+                Ui.Label(text["EveningCheckIn"], 18, true),
+                Ui.Secondary(text["UnknownNotFailure"], 11),
+                eveningReflection,
+                saveEvening,
+                eveningStatus
+            }
+        });
+        eveningCard.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.ShowEveningCheckIn));
+
         var balanceScore = Ui.Label("--", 38, true);
         balanceScore.HorizontalTextAlignment = TextAlignment.Center;
         balanceScore.SetBinding(Label.TextProperty, nameof(DashboardViewModel.BalanceScore));
-
         var balanceMessage = Ui.Secondary(string.Empty, 12);
         balanceMessage.HorizontalTextAlignment = TextAlignment.Center;
         balanceMessage.SetBinding(Label.TextProperty, nameof(DashboardViewModel.BalanceMessage));
-
         var balanceCard = Ui.Card(new VerticalStackLayout
         {
             Spacing = 5,
-            Children =
-            {
-                Ui.Secondary(text["LifeBalance"], 13),
-                balanceScore,
-                balanceMessage
-            }
+            Children = { Ui.Secondary(text["LifeBalance"], 13), balanceScore, balanceMessage }
         });
 
-        var capture = Ui.Primary(text["CaptureThought"]);
-        capture.Clicked += (_, _) => Navigate(AppRoutes.BrainDump);
-
-        var tasks = Ui.Outline(text["OpenTasks"]);
-        tasks.Clicked += (_, _) => Navigate(AppRoutes.Tasks);
-
-        var goals = Ui.Outline(text["OpenGoals"]);
-        goals.Clicked += (_, _) => Navigate(AppRoutes.Goals);
-
-        var habits = Ui.Outline(text["OpenHabits"]);
-        habits.Clicked += (_, _) => Navigate(AppRoutes.Habits);
+        var capture = Action(text["CaptureThought"], AppRoutes.BrainDump, true);
+        var ask = Action(text["AskZistara"], AppRoutes.AskZistara, false);
+        var memory = Action(text["Memory"], AppRoutes.Memory, false);
+        var coach = Action(text["HabitCoach"], AppRoutes.HabitCoach, false);
+        var tasks = Action(text["OpenTasks"], AppRoutes.Tasks, false);
+        var goals = Action(text["OpenGoals"], AppRoutes.Goals, false);
+        var habits = Action(text["OpenHabits"], AppRoutes.Habits, false);
 
         var quickActions = new FlexLayout
         {
@@ -53,29 +100,24 @@ public sealed class DashboardPage : ContentPage
             Wrap = FlexWrap.Wrap,
             JustifyContent = FlexJustify.Start,
             AlignItems = FlexAlignItems.Start,
-            Children = { capture, tasks, goals, habits }
+            Children = { capture, ask, memory, coach, tasks, goals, habits }
         };
         foreach (var button in quickActions.Children.OfType<Button>())
         {
             button.Margin = new Thickness(0, 0, 8, 8);
-            button.MinimumWidthRequest = 170;
+            button.MinimumWidthRequest = 165;
         }
 
         var quickStartCard = Ui.Card(new VerticalStackLayout
         {
             Spacing = 10,
-            Children =
-            {
-                Ui.Label(text["QuickStart"], 19, true),
-                Ui.Secondary(text["QuickStartHint"], 13),
-                quickActions
-            }
+            Children = { Ui.Label(text["QuickStart"], 19, true), Ui.Secondary(text["QuickStartHint"], 13), quickActions }
         });
-        quickStartCard.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.IsEmpty));
 
         var planSummary = Ui.Secondary(string.Empty, 13);
         planSummary.SetBinding(Label.TextProperty, nameof(DashboardViewModel.PlanSummary));
-
+        var planSource = Ui.Secondary(string.Empty, 11);
+        planSource.SetBinding(Label.TextProperty, nameof(DashboardViewModel.PlanSource));
         var generate = Ui.Primary(text["GeneratePlan"]);
         generate.Command = vm.GeneratePlanCommand;
         generate.SetBinding(IsEnabledProperty, nameof(DashboardViewModel.CanGeneratePlan));
@@ -87,18 +129,14 @@ public sealed class DashboardPage : ContentPage
             var type = Ui.Secondary(string.Empty);
             type.SetBinding(Label.TextProperty,
                 new Binding(nameof(DailyPlanItem.ItemType), converter: new PlanItemTypeTextConverter(text)));
-
             var title = Ui.Label(string.Empty, 15, true);
             title.SetBinding(Label.TextProperty, nameof(DailyPlanItem.Title));
-
+            var duration = Ui.Secondary(string.Empty, 11);
+            duration.SetBinding(Label.TextProperty,
+                new Binding(nameof(DailyPlanItem.PlannedMinutes), stringFormat: $"{text["EstimatedMinutes"]}: {{0}}"));
             var reason = Ui.Secondary(string.Empty);
             reason.SetBinding(Label.TextProperty, nameof(DailyPlanItem.Reason));
-
-            return Ui.Card(new VerticalStackLayout
-            {
-                Spacing = 4,
-                Children = { type, title, reason }
-            });
+            return Ui.Card(new VerticalStackLayout { Spacing = 4, Children = { type, title, duration, reason } });
         }));
         planStack.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.HasPlan));
 
@@ -112,11 +150,9 @@ public sealed class DashboardPage : ContentPage
         {
             var name = Ui.Label(string.Empty, 14, true);
             name.SetBinding(Label.TextProperty, "Habit.Title");
-
             var streak = Ui.Secondary(string.Empty);
             streak.SetBinding(Label.TextProperty,
                 new Binding("CurrentStreak", stringFormat: $"{text["Streak"]}: {{0}}"));
-
             var row = new Grid
             {
                 ColumnDefinitions =
@@ -130,7 +166,6 @@ public sealed class DashboardPage : ContentPage
             return Ui.Card(row);
         }));
         habitsStack.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.HasHabits));
-
         var habitsEmpty = Ui.EmptyState(text["TodayHabits"], text["NoHabitsYet"]);
         habitsEmpty.SetBinding(IsVisibleProperty,
             new Binding(nameof(DashboardViewModel.HasHabits), converter: new InverseBoolConverter()));
@@ -141,55 +176,59 @@ public sealed class DashboardPage : ContentPage
         {
             var name = Ui.Label(string.Empty, 14, true);
             name.SetBinding(Label.TextProperty, "Goal.Title");
-
             var progress = Ui.Secondary(string.Empty);
-            progress.SetBinding(Label.TextProperty,
-                new Binding("ProgressPercent", stringFormat: "{0:0.#}%"));
-
-            return Ui.Card(new VerticalStackLayout
-            {
-                Spacing = 4,
-                Children = { name, progress }
-            });
+            progress.SetBinding(Label.TextProperty, new Binding("ProgressPercent", stringFormat: "{0:0.#}%"));
+            return Ui.Card(new VerticalStackLayout { Spacing = 4, Children = { name, progress } });
         }));
         goalsStack.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.HasGoals));
-
         var goalsEmpty = Ui.EmptyState(text["ActiveGoals"], text["NoGoalsYet"]);
         goalsEmpty.SetBinding(IsVisibleProperty,
             new Binding(nameof(DashboardViewModel.HasGoals), converter: new InverseBoolConverter()));
 
-        var content = new VerticalStackLayout
+        Content = new ScrollView
         {
-            Padding = new Thickness(22, 18, 22, 28),
-            Spacing = 14,
-            MaximumWidthRequest = 1050,
-            HorizontalOptions = LayoutOptions.Center,
-            Children =
+            Content = new VerticalStackLayout
             {
-                quickStartCard,
-                balanceCard,
-                Ui.Label(text["TodayPlan"], 20, true),
-                planSummary,
-                generate,
-                planStack,
-                planEmpty,
-                Ui.Label(text["TodayHabits"], 20, true),
-                habitsStack,
-                habitsEmpty,
-                Ui.Label(text["ActiveGoals"], 20, true),
-                goalsStack,
-                goalsEmpty,
-                Ui.ErrorLabel()
+                Padding = new Thickness(22, 18, 22, 28),
+                Spacing = 14,
+                MaximumWidthRequest = 1050,
+                HorizontalOptions = LayoutOptions.Center,
+                Children =
+                {
+                    contextCard,
+                    morningCard,
+                    eveningCard,
+                    quickStartCard,
+                    balanceCard,
+                    Ui.Label(text["TodayPlan"], 20, true),
+                    planSummary,
+                    planSource,
+                    generate,
+                    planStack,
+                    planEmpty,
+                    Ui.Label(text["TodayHabits"], 20, true),
+                    habitsStack,
+                    habitsEmpty,
+                    Ui.Label(text["ActiveGoals"], 20, true),
+                    goalsStack,
+                    goalsEmpty,
+                    Ui.ErrorLabel()
+                }
             }
         };
-
-        Content = new ScrollView { Content = content };
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
         await _vm.LoadCommand.ExecuteAsync(null);
+    }
+
+    private static Button Action(string title, string route, bool primary)
+    {
+        var button = primary ? Ui.Primary(title) : Ui.Outline(title);
+        button.Clicked += (_, _) => Navigate(route);
+        return button;
     }
 
     private static void Navigate(string route)

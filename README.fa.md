@@ -1,191 +1,135 @@
-# LifeOS AI — فاز اول
+# زیستارا — سیستم‌عامل شخصی زندگی تو
 
-> نسخه فعلی بسته: **0.2.0**
+> **آلفا ۱ / نسخه 0.3.0**
+> ساخته‌شده توسط **مهران فراشاهی — Mehran Farashahi**
 
+زیستارا یک سیستم شخصی Local-first برای مدیریت، شناخت و رشد زندگی است که با .NET MAUI، معماری تمیز، MVVM و SQLite ساخته شده است.
 
-این مخزن نسخه اولیه قابل توسعه LifeOS AI است؛ یک اپلیکیشن مدیریت زندگی با رویکرد Offline-first که با .NET MAUI، ASP.NET Core Web API، SQLite، Clean Architecture و MVVM طراحی شده است.
+سه اصل اعتماد در زیستارا:
 
-فقط قابلیت‌های فاز اول پیاده‌سازی شده‌اند. قابلیت‌هایی مانند حساب کاربری، Cloud Sync، حافظه بلندمدت AI، تقویم، مالی، Voice و Wearable عمداً در کد اجرایی وجود ندارند.
+1. استنتاج تأییدنشده هوش مصنوعی هرگز به‌عنوان واقعیت بیان نمی‌شود.
+2. ساعت و تاریخ از دستگاه و منطقه زمانی انتخاب‌شده می‌آیند، نه از حدس مدل زبانی.
+3. روز ثبت‌نشده `نامشخص` است و خودکار `شکست` محسوب نمی‌شود.
 
-## قابلیت‌های موجود
+نام فنی پروژه و Namespaceها فعلاً `LifeOS.*` باقی مانده‌اند، اما نام نمایشی محصول **Zistara / زیستارا** است.
 
-- ثبت سریع Brain Dump و دسته‌بندی خودکار به Task، Goal، Habit یا Note
-- عملکرد آفلاین با موتور Rule-based هنگام قطع بودن API یا غیرفعال بودن رضایت AI
-- ایجاد، ویرایش، حذف نرم، اولویت، موعد و سه وضعیت برای کارها
-- ایجاد هدف و محاسبه خودکار پیشرفت براساس کارهای متصل
-- ثبت روزانه عادت، تاریخچه هفت‌روزه، درصد استمرار و Streak
-- برنامه روزانه شامل سه اولویت اصلی، دو کار پیشنهادی و دو عادت پیشنهادی
-- مرور هفتگی شامل کارهای تکمیل‌شده، پیشرفت اهداف، استمرار عادت و فعالیت‌های ازدست‌رفته
-- امتیاز تعادل زندگی برای شغل، سلامت، یادگیری و رشد فردی
+## قابلیت‌های آلفا ۱
+
+- مدیریت Task با وضعیت، اولویت، موعد، هدف مرتبط، مدت تقریبی، حداقل جلسه، قابلیت تقسیم، زمان ترجیحی و انرژی موردنیاز
+- Goal و محاسبه پیشرفت براساس Taskهای متصل
+- Habit با سه وضعیت روزانه صریح: `انجام شد`، `انجام نشد` و `ثبت نشده`
+- ساخت برنامه روزانه با رعایت سقف زمانی تنظیم‌شده
+- اضافه‌شدن گام هدف و مأموریت مربی عادت به برنامه روزانه
+- Check-in صبح و مرور شب
+- آگاهی از بازگشت کاربر پس از چند روز غیبت
+- Brain Dump با نمایش منبع AI یا Local Fallback
+- امکان تبدیل Note ثبت‌شده به حافظه خصوصی تأییدشده
+- حافظه شخصی با نوع واقعیت، دامنه زمانی، حساسیت، اهمیت، اعتبار و روابط
+- Life Graph تعاملی شبیه گراف ابزارهای یادداشت متصل
+- Ask Zistara با Context شامل زمان قطعی، ظرفیت باقی‌مانده، Task، Goal، Habit و حافظه‌های تأییدشده
+- ذخیره پیشنهاد حافظه AI فقط پس از تأیید کاربر
+- پایه Habit Coach: نسخه حداقلی عادت، مأموریت روزانه، XP، Level، استمرار، بازگشت پس از وقفه و بازخورد
+- گزارش هفتگی و Life Balance
 - فارسی RTL و انگلیسی
 - تم روشن و تاریک
-- ذخیره کامل داده‌های کاربر در SQLite موبایل
-- API مستقل AI با Provider قابل تعویض، Rate Limiting و Fallback محلی
+- مرکز Providerهای AI برای Gemini، OpenAI، OpenRouter، Cloudflare-compatible، Ollama و APIهای سازگار با OpenAI
+- ذخیره کلید در SecureStorage دستگاه؛ نه SQLite، Git یا سورس
+- کارکرد آفلاین با قواعد محلی هنگام نبود Provider، خاموش بودن رضایت AI یا خطای سرویس
 
-## پیش‌نیازها
+## مرز آلفا ۱
 
-- .NET 10 SDK
+این نسخه یک پایه **تک‌کاربره و محلی** است و هنوز این موارد را ندارد:
+
+- حساب کاربری و Cloud Sync
+- Workspace خانوادگی یا تیمی
+- اتصال تقویم و بازه‌های آزاد دقیق ساعتی
+- AI مدیریت‌شده با اشتراک زیستارا
+- پرداخت، رمزارز، فروش Coach Pack یا Marketplace
+- آمار جامعه
+- مربی کامل زبان یا بدنسازی
+- Signing و انتشار Store
+
+Backend قدیمی ASP.NET Core برای Managed AI آینده در Solution باقی مانده است؛ اما BYOK داخل اپ MAUI برای استفاده عادی نیازی به اجرای دستی Backend ندارد.
+
+## ساختار Solution
+
+```text
+LifeOS.Domain
+  موجودیت‌ها و قواعد Task، حافظه، Context، وضعیت عادت و مربی
+
+LifeOS.Application
+  Use Caseها، برنامه‌ریزی ظرفیت‌محور و قواعد اعتماد
+
+LifeOS.Mobile.Infrastructure
+  SQLite و ساعت قطعی
+
+LifeOS.Mobile
+  UI زیستارا، SecureStorage و اتصال مستقیم BYOK
+
+LifeOS.Api / Infrastructure / Contracts
+  Gateway اختیاری برای Managed AI آینده
+```
+
+## پیش‌نیاز
+
+- .NET 10 SDK سازگار
 - Workload مربوط به .NET MAUI
+- Visual Studio با گزینه **.NET Multi-platform App UI development**
 - Android SDK برای Android
-- Windows App SDK برای Windows
-- macOS و Xcode برای iOS
 
-برای Windows، workload **.NET Multi-platform App UI development** را از Visual Studio Installer نصب کنید. این بسته `global.json` فعال ندارد و نسخه‌های NuGet مستقیماً داخل فایل‌های پروژه ثبت شده‌اند تا Restore در مسیرها و سیستم‌های مختلف پایدار باشد.
+## Build و Test
 
-## رفع خودکار خطاهای Build در Windows
-
-پس از نصب workload **.NET Multi-platform App UI development** از Visual Studio Installer، Visual Studio را ببندید و اجرا کنید:
+از ریشه پروژه:
 
 ```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\build-windows.ps1
+python .\scripts\static_validate.py
+
+dotnet restore .\LifeOS.sln
+dotnet build .\LifeOS.Core.slnf -c Release
+dotnet test .\tests\LifeOS.Application.Tests\LifeOS.Application.Tests.csproj -c Release
+
+dotnet build .\src\LifeOS.Mobile\LifeOS.Mobile.csproj `
+  -f net10.0-windows10.0.19041.0 `
+  -c Debug
 ```
-
-برای Build اندروید:
-
-```powershell
-.\scripts\build-android.ps1
-```
-
-این نسخه در Windows هدف iOS را Build نمی‌کند؛ iOS فقط روی macOS فعال می‌شود. پیام `maui-tizen` به معنی Target بودن Tizen در پروژه نیست و معمولاً از نصب ناقص یا ناسازگار workload ناشی می‌شود.
-
-## بررسی Core پروژه
-
-در Windows PowerShell:
-
-```powershell
-./scripts/validate-core.ps1
-```
-
-در Linux یا macOS:
-
-```bash
-./scripts/validate-core.sh
-```
-
-این اسکریپت‌ها پروژه‌های Domain، Application، Infrastructure، API و Test را Restore، Build و Test می‌کنند. پروژه MAUI به‌دلیل نیاز به workloadهای پلتفرم در Solution Filter اصلی CI قرار نگرفته است.
-
-## اجرای API
-
-```bash
-dotnet run --project src/LifeOS.Api
-```
-
-آدرس Health Check:
-
-```text
-http://localhost:5180/api/v1/health
-```
-
-سند OpenAPI در محیط Development:
-
-```text
-http://localhost:5180/openapi/v1.json
-```
-
-## اجرای برنامه MAUI
 
 Android:
 
-```bash
-dotnet build src/LifeOS.Mobile/LifeOS.Mobile.csproj -f net10.0-android
-```
-
-Windows:
-
-```bash
-dotnet build src/LifeOS.Mobile/LifeOS.Mobile.csproj -f net10.0-windows10.0.19041.0
-```
-
-iOS روی macOS:
-
-```bash
-dotnet build src/LifeOS.Mobile/LifeOS.Mobile.csproj -f net10.0-ios
-```
-
-Android Emulator برای اتصال به API سیستم میزبان از `http://10.0.2.2:5180/` استفاده می‌کند. برای دستگاه واقعی باید مقدار `ApiDefaults.BaseUrl` در فایل زیر به یک آدرس HTTPS قابل دسترسی تغییر کند:
-
-```text
-src/LifeOS.Mobile/Services/AppServices.cs
-```
-
-## فعال‌سازی Gemini
-
-نسخه 0.2.0 از Gemini به‌عنوان Provider اصلی استفاده می‌کند. کلید نباید داخل سورس یا `appsettings.json` قرار گیرد.
-
-در Windows از ریشه پروژه اجرا کنید:
-
 ```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\configure-gemini.ps1
+dotnet build .\src\LifeOS.Mobile\LifeOS.Mobile.csproj -f net10.0-android -c Debug
 ```
 
-سپس API و برنامه Windows را با یک دستور اجرا کنید:
+## اولین استفاده
 
-```powershell
-.\scripts\run-development.ps1
-```
+1. در Settings زبان، تم، ظرفیت روزانه و منطقه زمانی را بررسی کن.
+2. در AI Provider Center حالت Local را نگه دار یا Provider شخصی خودت را ثبت و Test کن.
+3. برای استفاده از Provider خارجی، رضایت پردازش AI را در Settings روشن کن.
+4. Task، Goal، Habit یا Brain Dump ثبت کن.
+5. Check-in صبح را انجام بده، برنامه روز را بساز و شب نتیجه را ثبت کن.
+6. برای یک Habit مربی عادت بساز.
+7. حافظه‌ای ثبت یا تأیید کن و در Life Graph ببین.
+8. در Ask Zistara پیشنهاد مبتنی بر داده‌های فعلی خودت بگیر.
 
-این اسکریپت ابتدا API محلی را روی `http://localhost:5180` اجرا می‌کند و پس از آماده‌شدن API، برنامه MAUI را بالا می‌آورد. برای استفاده از Gemini باید در صفحه Settings گزینه اجازه پردازش AI نیز فعال باشد.
+## رفتار هوش مصنوعی
 
-وضعیت Provider بدون نمایش کلید از این مسیر قابل بررسی است:
+مدل به دیتابیس SQLite دسترسی مستقیم ندارد. زیستارا فقط Context محدود و مرتبط همان درخواست را می‌سازد.
 
-```text
-http://localhost:5180/api/v1/ai/status
-```
+- پیشنهاد حافظه تا قبل از تأیید ذخیره نمی‌شود.
+- جمله «می‌خواهم زبان یاد بگیرم» به معنی مهاجرت، سفر یا کار فرض نمی‌شود.
+- ساعت قطعی از `IClock` گرفته می‌شود.
+- سقف ظرفیت بعد از پاسخ AI دوباره توسط کد بررسی می‌شود.
+- خطای Provider باعث Local Fallback می‌شود و منبع خروجی در UI نمایش داده می‌شود.
 
-جزئیات امنیت و راه‌اندازی در `docs/GEMINI_SETUP.md` قرار دارد.
+## امنیت کلید
 
-## فعال‌سازی OpenAI به‌عنوان Provider دوم
+کلیدی که قبلاً در چت، Issue یا پیام عمومی ارسال شده باید افشاشده فرض و تعویض شود. زیستارا کلید فعال BYOK را در SecureStorage سیستم‌عامل نگه می‌دارد.
 
-API بدون کلید هم با Provider محلی کار می‌کند. برای فعال‌سازی OpenAI:
+## مستندات
 
-```bash
-dotnet user-secrets set "OpenAI:Enabled" "true" --project src/LifeOS.Api
-dotnet user-secrets set "OpenAI:ApiKey" "YOUR_KEY" --project src/LifeOS.Api
-dotnet user-secrets set "OpenAI:Model" "YOUR_SUPPORTED_MODEL" --project src/LifeOS.Api
-```
-
-کاربر نیز باید در صفحه Settings اجازه پردازش AI را فعال کند. کلید Provider داخل اپلیکیشن موبایل ذخیره نمی‌شود.
-
-## نکات مهم قبل از انتشار
-
-- HTTP بدون رمز فقط برای توسعه محلی Android فعال شده است.
-- پیش از انتشار باید API روی HTTPS قرار گیرد.
-- پیش از عمومی کردن API و اتصال Provider پولی، Authentication اضافه شود.
-- Signing، تست دستگاه واقعی، Accessibility QA و ارزیابی هزینه Promptها هنوز مرحله انتشار محصول هستند.
-
-جزئیات بیشتر:
-
+- `docs/ZISTARA_ALPHA1.md`
+- `docs/PRODUCT_BLUEPRINT.md`
 - `docs/ARCHITECTURE.md`
 - `docs/DATABASE.md`
-- `docs/API.md`
+- `docs/SECURITY.md`
 - `docs/PHASE1_ACCEPTANCE.md`
 - `docs/BUILD_VALIDATION.md`
-
-
-## رفع خطای Workload در Windows
-
-برای تشخیص و Build بدون نصب خودکار Workload اجرا کنید:
-
-```powershell
-.\scripts\diagnose-build-windows.ps1 -Target Android
-```
-
-راهنمای کامل در `docs/MAUI_WORKLOAD_FIX.md` قرار دارد.
-
-## نکته سازگاری SDK و Workload
-
-نسخه توزیعی عمداً فایل فعال `global.json` ندارد. قفل‌کردن `workloadVersion` به یک نسخه مشخص می‌تواند روی سیستم دیگری باعث خطای SDK Resolver شود. فایل `global.json.example` فقط برای قفل اختیاری SDK ارائه شده و نباید بدون هماهنگی محیط CI/Development شامل `workloadVersion` شود.
-
-## ترتیب Providerهای هوش مصنوعی
-
-1. Gemini
-2. OpenAI در صورت پیکربندی جداگانه
-3. Rule-based local fallback
-
-اگر Backend اجرا نباشد، کلید تنظیم نشده باشد یا سرویس خارجی خطا بدهد، مدیریت Task/Goal/Habit از کار نمی‌افتد و پیشنهادها به حالت محلی برمی‌گردند.
-
-## اجرای اولیه
-
-در Windows منوی کناری همیشه نمایش داده می‌شود. کار را از «تخلیه ذهن»، «کارها»، «اهداف» یا «عادت‌ها» شروع کنید. داشبورد عمداً برای داده خالی برنامه جعلی تولید نمی‌کند و بعد از ثبت حداقل یک کار یا عادت فعال می‌شود.

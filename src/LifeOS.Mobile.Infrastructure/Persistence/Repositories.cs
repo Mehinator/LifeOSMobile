@@ -154,6 +154,83 @@ public sealed class HabitRepository(LifeOsDatabase database) : IHabitRepository
             to.ToString("yyyy-MM-dd"));
         return rows.Select(x => x.ToDomain()).ToArray();
     }
+
+    public async Task<ActivityResolution> GetResolutionAsync(Guid habitId, DateOnly date, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var habitIdText = habitId.ToString("D");
+        var dateText = date.ToString("yyyy-MM-dd");
+        var row = await connection.Table<HabitActivityRecord>()
+            .Where(x => x.HabitId == habitIdText && x.ActivityDate == dateText && x.DeletedAtUtcMs == null)
+            .FirstOrDefaultAsync();
+        if (row is not null)
+        {
+            return (ActivityResolution)row.Resolution;
+        }
+
+        // Legacy completion rows are treated as explicit Completed answers.
+        return await HasCompletionAsync(habitId, date, ct)
+            ? ActivityResolution.Completed
+            : ActivityResolution.Unknown;
+    }
+
+    public async Task SetResolutionAsync(HabitActivity activity, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var old = await connection.Table<HabitActivityRecord>()
+            .Where(x => x.HabitId == activity.HabitId.ToString("D") &&
+                        x.ActivityDate == activity.ActivityDate.ToString("yyyy-MM-dd"))
+            .FirstOrDefaultAsync();
+        if (old is not null && old.Id != activity.Id.ToString("D"))
+        {
+            await connection.DeleteAsync(old);
+        }
+        await connection.InsertOrReplaceAsync(activity.ToRecord());
+    }
+
+    public async Task RemoveResolutionAsync(Guid habitId, DateOnly date, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        await connection.ExecuteAsync(
+            "DELETE FROM HabitActivities WHERE HabitId = ? AND ActivityDate = ?",
+            habitId.ToString("D"),
+            date.ToString("yyyy-MM-dd"));
+    }
+
+    public async Task<IReadOnlyList<HabitActivity>> GetResolutionsAsync(
+        Guid habitId,
+        DateOnly from,
+        DateOnly to,
+        CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var rows = await connection.QueryAsync<HabitActivityRecord>(
+            "SELECT * FROM HabitActivities WHERE HabitId = ? AND ActivityDate >= ? AND ActivityDate <= ? AND DeletedAtUtcMs IS NULL",
+            habitId.ToString("D"),
+            from.ToString("yyyy-MM-dd"),
+            to.ToString("yyyy-MM-dd"));
+        var result = rows.Select(x => x.ToDomain()).ToDictionary(x => x.ActivityDate);
+
+        // Import legacy completions into the read model without mutating the database.
+        var completions = await GetCompletionsAsync(habitId, from, to, ct);
+        foreach (var completion in completions)
+        {
+            if (!result.ContainsKey(completion.CompletionDate))
+            {
+                result[completion.CompletionDate] = new HabitActivity(
+                    habitId,
+                    completion.CompletionDate,
+                    ActivityResolution.Completed,
+                    completion.CompletedAtUtc);
+            }
+        }
+
+        return result.Values.OrderBy(x => x.ActivityDate).ToArray();
+    }
 }
 
 public sealed class BrainDumpRepository(LifeOsDatabase database) : IBrainDumpRepository
@@ -289,5 +366,140 @@ public sealed class LifeBalanceRepository(LifeOsDatabase database) : ILifeBalanc
             .OrderByDescending(x => x.SnapshotDate)
             .FirstOrDefaultAsync();
         return row?.ToDomain();
+    }
+}
+
+public sealed class MemoryRepository(LifeOsDatabase database) : IMemoryRepository
+{
+    public async Task<IReadOnlyList<MemoryNode>> GetNodesAsync(
+        bool includeExpired,
+        DateTimeOffset utcNow,
+        CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var rows = await connection.Table<MemoryNodeRecord>()
+            .Where(x => x.DeletedAtUtcMs == null)
+            .OrderByDescending(x => x.UpdatedAtUtcMs)
+            .ToListAsync();
+        var nodes = rows.Select(x => x.ToDomain());
+        return (includeExpired ? nodes : nodes.Where(x => x.IsActiveAt(utcNow))).ToArray();
+    }
+
+    public async Task<MemoryNode?> GetNodeByIdAsync(Guid id, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var row = await connection.FindAsync<MemoryNodeRecord>(id.ToString("D"));
+        return row is null || row.DeletedAtUtcMs.HasValue ? null : row.ToDomain();
+    }
+
+    public async Task UpsertNodeAsync(MemoryNode node, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        await connection.InsertOrReplaceAsync(node.ToRecord());
+    }
+
+    public async Task<IReadOnlyList<MemoryEdge>> GetEdgesAsync(CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var rows = await connection.Table<MemoryEdgeRecord>()
+            .Where(x => x.DeletedAtUtcMs == null)
+            .ToListAsync();
+        return rows.Select(x => x.ToDomain()).ToArray();
+    }
+
+    public async Task UpsertEdgeAsync(MemoryEdge edge, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        await connection.InsertOrReplaceAsync(edge.ToRecord());
+    }
+}
+
+public sealed class CoachRepository(LifeOsDatabase database) : ICoachRepository
+{
+    public async Task<IReadOnlyList<HabitCoachProgram>> GetProgramsAsync(CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var rows = await connection.Table<HabitCoachProgramRecord>()
+            .Where(x => x.DeletedAtUtcMs == null)
+            .OrderByDescending(x => x.StartedAtUtcMs)
+            .ToListAsync();
+        return rows.Select(x => x.ToDomain()).ToArray();
+    }
+
+    public async Task<HabitCoachProgram?> GetProgramByHabitIdAsync(Guid habitId, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var row = await connection.Table<HabitCoachProgramRecord>()
+            .Where(x => x.HabitId == habitId.ToString("D") && x.DeletedAtUtcMs == null)
+            .FirstOrDefaultAsync();
+        return row?.ToDomain();
+    }
+
+    public async Task UpsertProgramAsync(HabitCoachProgram program, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        await connection.InsertOrReplaceAsync(program.ToRecord());
+    }
+
+    public async Task<CoachMission?> GetMissionAsync(Guid programId, DateOnly date, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var row = await connection.Table<CoachMissionRecord>()
+            .Where(x => x.ProgramId == programId.ToString("D") &&
+                        x.ScheduledDate == date.ToString("yyyy-MM-dd") &&
+                        x.DeletedAtUtcMs == null)
+            .FirstOrDefaultAsync();
+        return row?.ToDomain();
+    }
+
+    public async Task<IReadOnlyList<CoachMission>> GetMissionsAsync(
+        Guid programId,
+        DateOnly from,
+        DateOnly to,
+        CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var rows = await connection.QueryAsync<CoachMissionRecord>(
+            "SELECT * FROM CoachMissions WHERE ProgramId = ? AND ScheduledDate >= ? AND ScheduledDate <= ? AND DeletedAtUtcMs IS NULL ORDER BY ScheduledDate",
+            programId.ToString("D"), from.ToString("yyyy-MM-dd"), to.ToString("yyyy-MM-dd"));
+        return rows.Select(x => x.ToDomain()).ToArray();
+    }
+
+    public async Task UpsertMissionAsync(CoachMission mission, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        await connection.InsertOrReplaceAsync(mission.ToRecord());
+    }
+}
+
+public sealed class DailyCheckInRepository(LifeOsDatabase database) : IDailyCheckInRepository
+{
+    public async Task<DailyCheckIn?> GetByDateAsync(DateOnly date, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var dateText = date.ToString("yyyy-MM-dd");
+        var row = await connection.Table<DailyCheckInRecord>()
+            .Where(x => x.Date == dateText && x.DeletedAtUtcMs == null)
+            .FirstOrDefaultAsync();
+        return row?.ToDomain();
+    }
+
+    public async Task UpsertAsync(DailyCheckIn checkIn, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        await connection.InsertOrReplaceAsync(checkIn.ToRecord());
     }
 }

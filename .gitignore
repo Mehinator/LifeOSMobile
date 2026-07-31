@@ -12,3 +12,11 @@ appsettings.Development.json
 .env.*
 secrets.json
 *.secrets.json
+*.zip
+*.apk
+*.aab
+*.msix
+*.msixbundle
+*.pfx
+*.keystore
+*.jks

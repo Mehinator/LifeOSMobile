@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Dependency-free structural validation for the LifeOS source tree."""
+"""Dependency-free structural validation for the Zistara source tree.
+
+Generated/build folders are intentionally excluded because they can contain
+non-source XML, generated C#, locked files, and temporary MSIX/XAML artifacts.
+"""
 from __future__ import annotations
 
 import json
@@ -17,20 +21,34 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parents[1]
 ERRORS: list[str] = []
+EXCLUDED_DIRS = {".git", ".vs", "bin", "obj"}
 
 
 def error(message: str) -> None:
     ERRORS.append(message)
 
 
-for path in ROOT.rglob("*.json"):
+def is_source_path(path: Path) -> bool:
+    try:
+        relative_parts = path.relative_to(ROOT).parts
+    except ValueError:
+        return False
+    return not any(part in EXCLUDED_DIRS for part in relative_parts)
+
+
+def source_files(pattern: str, base: Path | None = None) -> list[Path]:
+    search_root = base or ROOT
+    return [path for path in search_root.rglob(pattern) if is_source_path(path)]
+
+
+for path in source_files("*.json"):
     try:
         json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:  # noqa: BLE001 - validator should report every parser failure
         error(f"JSON {path.relative_to(ROOT)}: {exc}")
 
 for pattern in ("*.csproj", "*.props", "*.targets", "*.xml", "*.xaml", "*.plist", "*.manifest"):
-    for path in ROOT.rglob(pattern):
+    for path in source_files(pattern):
         try:
             ET.parse(path)
         except Exception as exc:  # noqa: BLE001
@@ -38,7 +56,7 @@ for pattern in ("*.csproj", "*.props", "*.targets", "*.xml", "*.xaml", "*.plist"
 
 if lex is not None:
     pairs = {")": "(", "]": "[", "}": "{"}
-    for path in ROOT.rglob("*.cs"):
+    for path in source_files("*.cs"):
         stack: list[tuple[str, int, int]] = []
         line = 1
         column = 0
@@ -67,7 +85,7 @@ if lex is not None:
 else:
     print("Notice: pygments is unavailable; skipping lexical C# delimiter validation.")
 
-for project in ROOT.rglob("*.csproj"):
+for project in source_files("*.csproj"):
     project_tree = ET.parse(project)
     for reference in project_tree.findall(".//ProjectReference"):
         include = reference.attrib.get("Include")
@@ -104,7 +122,7 @@ if set(en_keys) != set(fa_keys):
     )
 
 used_keys: set[str] = set()
-for path in (ROOT / "src/LifeOS.Mobile").rglob("*.cs"):
+for path in source_files("*.cs", ROOT / "src/LifeOS.Mobile"):
     if path == localization_path:
         continue
     used_keys.update(re.findall(r'\b(?:t|text)\["([^"]+)"\]', path.read_text(encoding="utf-8")))
@@ -112,9 +130,18 @@ missing_keys = used_keys - set(en_keys)
 if missing_keys:
     error(f"Missing localization keys: {sorted(missing_keys)}")
 
+# User-facing local dates must come from IClock/SystemClock rather than process-local guesses.
+for path in [
+    *source_files("*.cs", ROOT / "src/LifeOS.Mobile"),
+    *source_files("*.cs", ROOT / "src/LifeOS.Application"),
+]:
+    content = path.read_text(encoding="utf-8")
+    for forbidden in ("DateTime.Today", "DateTimeOffset.Now", "DateTimeKind.Local", ".LocalDateTime"):
+        if forbidden in content:
+            error(f"Time authority bypass ({forbidden}) in {path.relative_to(ROOT)}")
 
 # Guard against MAUI binding/helper regressions that previously caused compile failures.
-for path in (ROOT / "src/LifeOS.Mobile").rglob("*.cs"):
+for path in source_files("*.cs", ROOT / "src/LifeOS.Mobile"):
     content = path.read_text(encoding="utf-8")
     for line_number, line in enumerate(content.splitlines(), start=1):
         if "SetBinding(" in line and "stringFormat:" in line and "new Binding(" not in line:
@@ -131,15 +158,17 @@ for control_name in ("Label", "Entry", "Editor", "Picker"):
             f"has the same name."
         )
 
-for path in [*ROOT.rglob("*.cs"), *ROOT.rglob("*.md")]:
+for path in [*source_files("*.cs"), *source_files("*.md")]:
     content = path.read_text(encoding="utf-8", errors="ignore")
     for marker in ("NotImplementedException", "TODO:", "FIXME:"):
         if marker in content:
             error(f"{marker} in {path.relative_to(ROOT)}")
 
+cs_files = source_files("*.cs")
+project_files = source_files("*.csproj")
 print(
-    f"Checked {len(list(ROOT.rglob('*.cs')))} C# files, "
-    f"{len(list(ROOT.rglob('*.csproj')))} projects, and {len(en_keys)} localization keys."
+    f"Checked {len(cs_files)} C# files, "
+    f"{len(project_files)} projects, and {len(en_keys)} localization keys."
 )
 if ERRORS:
     print("\n".join(ERRORS), file=sys.stderr)

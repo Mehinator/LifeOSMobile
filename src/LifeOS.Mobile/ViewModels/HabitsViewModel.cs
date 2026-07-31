@@ -26,6 +26,7 @@ public sealed partial class HabitsViewModel(HabitService service) : BaseViewMode
     });
     [RelayCommand] private void Edit(HabitDayStatus item){EditingId=item.Habit.Id;EditorTitle=item.Habit.Title;Description=item.Habit.Description??string.Empty;SelectedAreaIndex=(int)item.Habit.LifeArea;OnPropertyChanged(nameof(IsEditing));}
     [RelayCommand] private Task ToggleAsync(HabitDayStatus item)=>RunAsync(async()=>{await service.ToggleTodayAsync(item.Habit.Id);Replace(Items,await service.GetTodayAsync());});
+    [RelayCommand] private Task SkipAsync(HabitDayStatus item)=>RunAsync(async()=>{await service.SkipTodayAsync(item.Habit.Id);Replace(Items,await service.GetTodayAsync());});
     [RelayCommand] private Task DeleteAsync(HabitDayStatus item)=>RunAsync(async()=>{await service.DeleteAsync(item.Habit.Id);Replace(Items,await service.GetTodayAsync());});
     [RelayCommand] private void Cancel()=>Clear();
     private void Clear(){EditingId=null;EditorTitle=Description=string.Empty;SelectedAreaIndex=3;OnPropertyChanged(nameof(IsEditing));}

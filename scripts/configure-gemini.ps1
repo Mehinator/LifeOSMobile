@@ -5,8 +5,9 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "LifeOS Gemini configuration" -ForegroundColor Cyan
-Write-Host "The key will be saved as a Windows user environment variable, not in the source code." -ForegroundColor Yellow
+Write-Host "Optional Zistara backend Gemini configuration" -ForegroundColor Cyan
+Write-Host "Normal BYOK usage should be configured inside Zistara > AI Provider Center." -ForegroundColor Yellow
+Write-Host "This script configures only the optional ASP.NET backend and stores the key as a Windows user environment variable." -ForegroundColor Yellow
 Write-Host ""
 
 $secureKey = Read-Host "Paste your NEW Gemini API key" -AsSecureString
@@ -28,7 +29,7 @@ try {
     $env:Gemini__Enabled = "true"
     $env:Gemini__Model = $Model
 
-    Write-Host "Gemini was configured for the current Windows user." -ForegroundColor Green
+    Write-Host "Gemini was configured for the optional backend for the current Windows user." -ForegroundColor Green
     Write-Host "Model: $Model"
     Write-Host "Open a new terminal before starting Visual Studio directly." -ForegroundColor Yellow
 }

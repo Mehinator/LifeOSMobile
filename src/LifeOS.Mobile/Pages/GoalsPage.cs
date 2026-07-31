@@ -11,7 +11,7 @@ public sealed class GoalsPage : ContentPage
     {
         _vm=vm;BindingContext=vm;Title=t["Goals"];Ui.StylePage(this,t);
         var importance=Ui.Entry(t["Importance"],"Importance");importance.Keyboard=Keyboard.Numeric;
-        var targetSwitch=new Switch();targetSwitch.SetBinding(Switch.IsToggledProperty,"UseTargetDate",BindingMode.TwoWay);var target=new DatePicker();target.SetBinding(DatePicker.DateProperty,"TargetDate",BindingMode.TwoWay);
+        var targetSwitch=new Switch();targetSwitch.SetBinding(Switch.IsToggledProperty,"UseTargetDate",BindingMode.TwoWay);var target=new DatePicker();target.SetBinding(DatePicker.DateProperty,"TargetDate",BindingMode.TwoWay);target.SetBinding(IsVisibleProperty,"UseTargetDate");
         var save=Ui.Primary(t["Save"]);save.Command=vm.SaveCommand;var cancel=Ui.Small(t["Cancel"]);cancel.Command=vm.CancelCommand;
         var form=Ui.Card(new VerticalStackLayout{Spacing=8,Children={Ui.Label(t["AddGoal"],18,true),Ui.Entry(t["Title"],"EditorTitle"),Ui.Editor(t["Description"],"Description"),importance,Ui.Picker(t["LifeArea"],Ui.Areas(t),"SelectedAreaIndex"),new HorizontalStackLayout{Children={Ui.Label(t["UseTargetDate"]),targetSwitch}},target,new HorizontalStackLayout{Spacing=8,Children={save,cancel}},Ui.ErrorLabel()}});
         var list=new CollectionView{ItemsSource=vm.Items,SelectionMode=SelectionMode.None,ItemTemplate=new DataTemplate(()=>

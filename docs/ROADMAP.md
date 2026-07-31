@@ -1,68 +1,74 @@
-# LifeOS Product Roadmap
+# Zistara Roadmap
 
-## Why the product is phased
+## Alpha 1 — Context & Coach Foundation
 
-LifeOS handles personal data, offline persistence, AI suggestions, planning, and long-term analytics. Building every envisioned feature at once would combine several unresolved product and engineering risks:
+Implemented in version 0.3.0:
 
-- users may not value every planned module;
-- the data model may change after real usage;
-- AI behavior and privacy controls need validation;
-- cloud sync, health, finance, relationships, and collaboration introduce separate security and compliance requirements;
-- a large first release is harder to test, maintain, and improve.
+- local-first Life Manager;
+- BYOK AI Provider Center;
+- trust status for memories;
+- authoritative time context;
+- absence awareness;
+- Completed/Skipped/Unknown habit model;
+- Memory Inbox and Life Graph;
+- Ask Zistara;
+- capacity-aware planner;
+- morning/evening lifecycle;
+- Habit Coach foundation;
+- explainable weekly review.
 
-The architecture is designed for the full product vision, while implementation is intentionally incremental.
+## Alpha 2 — Real schedule and recovery
 
-## Phase 1 — Personal organization foundation
+Planned:
 
-Implemented scope:
+- availability blocks with start/end time and energy;
+- deterministic assignment of plan items to time blocks;
+- missed-day reconciliation for previous dates;
+- editable AI action proposals;
+- notification foundation;
+- encrypted export/import;
+- local app lock;
+- stronger automated tests and UI tests.
 
-- local-first Brain Dump;
-- AI/rule-based classification into Task, Goal, Habit, and Note;
-- task, goal, and habit management;
-- goal progress and habit streaks;
-- daily planning;
-- weekly review;
-- simple Life Balance score;
-- English/Persian and light/dark themes;
-- replaceable AI provider gateway.
+## Beta 1 — Accounts and sync
 
-Purpose: validate the core loop of capture → organize → act → review.
+Planned:
 
-## Phase 2 — Reliability and personal intelligence
+- guest-to-account migration;
+- ASP.NET Core Identity;
+- PostgreSQL;
+- Google/email login;
+- device/session management;
+- encrypted multi-device sync;
+- data export and deletion;
+- production managed AI gateway.
 
-Planned, not implemented:
+## Beta 2 — Coach platform
 
-- account and encrypted cloud synchronization;
-- multi-device conflict resolution;
-- notifications and calendar integration;
-- richer planning preferences;
-- user-approved AI memory;
-- data export/import and recovery;
-- production telemetry and feature flags.
+Planned:
 
-## Phase 3 — Domain modules
+- generic Coach Pack schema;
+- competency profile;
+- assessment and evidence;
+- roadmap stages;
+- report cards;
+- skill tree;
+- healthy quests and grace days;
+- first English Coach pilot.
 
-Planned, not implemented:
+## Commercial release
 
-- health and wellness;
-- personal finance;
-- learning plans;
-- relationships and family;
-- long-term personal growth analytics.
+Only after product quality and trust gates:
 
-Each module should be released independently after its data model, privacy rules, and success metrics are defined.
+- Zistara Pro;
+- managed AI quotas;
+- paid Coach Packs;
+- marketplace review process;
+- store billing and compliant web checkout;
+- optional legally compliant crypto checkout outside incompatible store flows;
+- public privacy policy and terms;
+- signed releases and store publication.
 
-## Phase 4 — LifeOS platform
+## Separate research product
 
-Planned, not implemented:
-
-- voice assistant;
-- wearable integrations;
-- decision assistant and coaching;
-- timeline of life events;
-- collaboration and family workspaces;
-- advanced long-term analytics.
-
-## Release gate
-
-A phase advances only after the previous phase is buildable, tested, recoverable, secure enough for its data, and validated with real users.
+Community Insights remains separate and opt-in. It starts only after privacy design, minimum cohort rules, consent UX, aggregation, and legal review.

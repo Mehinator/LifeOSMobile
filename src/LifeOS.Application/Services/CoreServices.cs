@@ -11,9 +11,15 @@ public sealed class TaskService(ITaskRepository tasks, IClock clock)
 
     public async Task<TaskItem> CreateAsync(string title, TaskPriority priority, DateTimeOffset? dueDateUtc,
         Guid? goalId, LifeArea? area, string? description, WorkItemStatus status = WorkItemStatus.Pending,
+        int estimatedMinutes = 30, bool canBeSplit = true, int minimumSessionMinutes = 10,
+        PreferredTimeOfDay preferredTimeOfDay = PreferredTimeOfDay.Any,
+        EnergyRequirement requiredEnergy = EnergyRequirement.Medium,
         CancellationToken ct = default)
     {
-        var item = new TaskItem(title, priority, clock.UtcNow, dueDateUtc, goalId, area, description);
+        var item = new TaskItem(title, priority, clock.UtcNow, dueDateUtc, goalId, area, description,
+            estimatedMinutes: estimatedMinutes, canBeSplit: canBeSplit,
+            minimumSessionMinutes: minimumSessionMinutes, preferredTimeOfDay: preferredTimeOfDay,
+            requiredEnergy: requiredEnergy);
         if (status != WorkItemStatus.Pending) item.SetStatus(status, clock.UtcNow);
         await tasks.UpsertAsync(item, ct);
         return item;
@@ -21,10 +27,14 @@ public sealed class TaskService(ITaskRepository tasks, IClock clock)
 
     public async Task UpdateAsync(Guid id, string title, string? description, TaskPriority priority,
         DateTimeOffset? dueDateUtc, Guid? goalId, LifeArea? area, WorkItemStatus status,
+        int estimatedMinutes = 30, bool canBeSplit = true, int minimumSessionMinutes = 10,
+        PreferredTimeOfDay preferredTimeOfDay = PreferredTimeOfDay.Any,
+        EnergyRequirement requiredEnergy = EnergyRequirement.Medium,
         CancellationToken ct = default)
     {
         var item = await tasks.GetByIdAsync(id, ct) ?? throw new KeyNotFoundException("Task not found.");
-        item.Edit(title, description, priority, dueDateUtc, goalId, area, clock.UtcNow);
+        item.Edit(title, description, priority, dueDateUtc, goalId, area, clock.UtcNow,
+            estimatedMinutes, canBeSplit, minimumSessionMinutes, preferredTimeOfDay, requiredEnergy);
         item.SetStatus(status, clock.UtcNow);
         await tasks.UpsertAsync(item, ct);
     }
@@ -114,41 +124,141 @@ public sealed class HabitService(IHabitRepository habits, IClock clock)
         await habits.UpsertAsync(habit, ct);
     }
 
+    /// <summary>
+    /// Convenience action used by the main button: Unknown/Skipped -> Completed, Completed -> Unknown.
+    /// Unknown removes the explicit answer and must not be interpreted as failure.
+    /// </summary>
     public async Task ToggleTodayAsync(Guid habitId, CancellationToken ct = default)
     {
-        if (await habits.HasCompletionAsync(habitId, clock.LocalToday, ct))
+        var current = await habits.GetResolutionAsync(habitId, clock.LocalToday, ct);
+        await SetTodayResolutionAsync(
+            habitId,
+            current == ActivityResolution.Completed ? ActivityResolution.Unknown : ActivityResolution.Completed,
+            ct);
+    }
+
+    public Task SkipTodayAsync(Guid habitId, CancellationToken ct = default) =>
+        SetTodayResolutionAsync(habitId, ActivityResolution.Skipped, ct);
+
+    public async Task SetTodayResolutionAsync(
+        Guid habitId,
+        ActivityResolution resolution,
+        CancellationToken ct = default)
+    {
+        _ = await habits.GetByIdAsync(habitId, ct) ?? throw new KeyNotFoundException("Habit not found.");
+
+        if (resolution == ActivityResolution.Unknown)
+        {
+            await habits.RemoveResolutionAsync(habitId, clock.LocalToday, ct);
+            if (await habits.HasCompletionAsync(habitId, clock.LocalToday, ct))
+            {
+                await habits.RemoveCompletionAsync(habitId, clock.LocalToday, ct);
+            }
+            return;
+        }
+
+        var activity = new HabitActivity(habitId, clock.LocalToday, resolution, clock.UtcNow);
+        await habits.SetResolutionAsync(activity, ct);
+
+        if (resolution == ActivityResolution.Completed)
+        {
+            if (!await habits.HasCompletionAsync(habitId, clock.LocalToday, ct))
+            {
+                await habits.AddCompletionAsync(new HabitCompletion(habitId, clock.LocalToday, clock.UtcNow), ct);
+            }
+        }
+        else if (await habits.HasCompletionAsync(habitId, clock.LocalToday, ct))
+        {
             await habits.RemoveCompletionAsync(habitId, clock.LocalToday, ct);
-        else
-            await habits.AddCompletionAsync(new HabitCompletion(habitId, clock.LocalToday, clock.UtcNow), ct);
+        }
     }
 
     public async Task<IReadOnlyList<HabitDayStatus>> GetTodayAsync(CancellationToken ct = default)
     {
         var all = await habits.GetAllAsync(true, ct);
-        var from = clock.LocalToday.AddDays(-60);
+        var historyFrom = clock.LocalToday.AddDays(-60);
         var result = new List<HabitDayStatus>();
         foreach (var habit in all)
         {
-            var history = await habits.GetCompletionsAsync(habit.Id, from, clock.LocalToday, ct);
-            var dates = history.Select(x => x.CompletionDate).ToHashSet();
+            var activities = await habits.GetResolutionsAsync(habit.Id, historyFrom, clock.LocalToday, ct);
+            var resolutions = activities.ToDictionary(x => x.ActivityDate, x => x.Resolution);
             var recentDays = Enumerable.Range(0, 7).Select(i => clock.LocalToday.AddDays(i - 6)).ToArray();
             var eligibleDays = recentDays.Where(day => day >= habit.StartDate).ToArray();
+            var resolvedDays = eligibleDays
+                .Where(day => resolutions.TryGetValue(day, out var resolution) && resolution != ActivityResolution.Unknown)
+                .ToArray();
+            decimal? consistency = resolvedDays.Length == 0
+                ? null
+                : Math.Round(
+                    resolvedDays.Count(day => resolutions[day] == ActivityResolution.Completed) * 100m / resolvedDays.Length,
+                    1);
+
             var historyText = string.Join(" ", recentDays.Select(day =>
-                day < habit.StartDate ? "−" : dates.Contains(day) ? "✓" : "·"));
-            var consistency = eligibleDays.Length == 0
-                ? 0m
-                : Math.Round(eligibleDays.Count(dates.Contains) * 100m / eligibleDays.Length, 1);
-            result.Add(new HabitDayStatus(habit, dates.Contains(clock.LocalToday),
-                CalculateStreak(dates, clock.LocalToday), consistency, historyText));
+            {
+                if (day < habit.StartDate)
+                {
+                    return "−";
+                }
+
+                return resolutions.TryGetValue(day, out var resolution)
+                    ? resolution switch
+                    {
+                        ActivityResolution.Completed => "✓",
+                        ActivityResolution.Skipped => "×",
+                        _ => "·"
+                    }
+                    : "·";
+            }));
+
+            var todayResolution = resolutions.TryGetValue(clock.LocalToday, out var todayValue)
+                ? todayValue
+                : ActivityResolution.Unknown;
+            result.Add(new HabitDayStatus(
+                habit,
+                todayResolution,
+                CalculateResolvedStreak(resolutions, clock.LocalToday, habit.StartDate),
+                consistency,
+                historyText));
         }
         return result;
     }
 
+    /// <summary>
+    /// Counts consecutive explicit completions. Unknown dates pause the streak; an explicit Skip ends it.
+    /// </summary>
+    public static int CalculateResolvedStreak(
+        IReadOnlyDictionary<DateOnly, ActivityResolution> resolutions,
+        DateOnly today,
+        DateOnly firstTrackedDate)
+    {
+        var streak = 0;
+        for (var cursor = today; cursor >= firstTrackedDate; cursor = cursor.AddDays(-1))
+        {
+            if (!resolutions.TryGetValue(cursor, out var resolution) || resolution == ActivityResolution.Unknown)
+            {
+                continue;
+            }
+
+            if (resolution == ActivityResolution.Skipped)
+            {
+                break;
+            }
+
+            streak++;
+        }
+        return streak;
+    }
+
+    // Compatibility helper for existing callers that only have completion dates.
     public static int CalculateStreak(IReadOnlySet<DateOnly> completedDates, DateOnly today)
     {
         var cursor = completedDates.Contains(today) ? today : today.AddDays(-1);
         var streak = 0;
-        while (completedDates.Contains(cursor)) { streak++; cursor = cursor.AddDays(-1); }
+        while (completedDates.Contains(cursor))
+        {
+            streak++;
+            cursor = cursor.AddDays(-1);
+        }
         return streak;
     }
 }

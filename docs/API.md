@@ -1,60 +1,43 @@
-# Phase 1 AI API
+# AI Integration Paths
 
-Base path: `/api/v1`
+## Alpha default: direct BYOK
 
-## `GET /health`
+The MAUI app can call the user's selected provider directly:
 
-Returns API status and current UTC timestamp.
+- Gemini native REST
+- OpenAI-compatible Chat Completions endpoints
+- OpenAI
+- OpenRouter
+- Cloudflare-compatible custom endpoint
+- Ollama
+- custom endpoint
 
-## `POST /ai/classify-brain-dump`
+The provider key is stored in SecureStorage. AI consent must be enabled. Failures fall back to local rules.
 
-Classifies one entry as `Task`, `Goal`, `Habit`, or `Note` and returns normalized title, priority, life area, confidence, and provider.
+## Optional ASP.NET Core gateway
 
-Guards:
+The solution still contains the previous API gateway for development and future managed AI:
 
-- text is required
-- maximum 4,000 characters
-- provider enums are normalized to allowed values
-- confidence is clamped to 0–1
+```text
+GET  /api/v1/health
+GET  /api/v1/ai/status
+POST /api/v1/ai/classify-brain-dump
+POST /api/v1/ai/generate-daily-plan
+POST /api/v1/ai/generate-weekly-review
+```
 
-## `POST /ai/generate-daily-plan`
+The API is not required for normal Alpha 1 BYOK operation.
 
-Receives pre-ranked task and habit candidates. The API may return at most:
+## Provider output rules
 
-- 3 `TopPriority` task items
-- 2 `RecommendedTask` items
-- 2 `SuggestedHabit` items
+- response must be JSON;
+- source IDs are validated;
+- invalid or empty results fall back locally;
+- authoritative metrics are calculated in application code;
+- planner capacity is enforced after provider output;
+- current date/time is supplied as context;
+- memory proposals require confirmation.
 
-Every `SourceId` must exist in the input candidate set. Invented identifiers are discarded. If no valid suggestion remains, the deterministic plan is returned.
+## Future managed AI
 
-Candidate collections are limited to 100 tasks and 100 habits.
-
-## `POST /ai/generate-weekly-review`
-
-Receives deterministic aggregate metrics and generates only observations and recommendations. The provider is instructed not to invent metrics.
-
-Goal and habit collections are each limited to 100 entries, and the week end must not precede the week start.
-
-## Cross-cutting behavior
-
-- Fixed-window rate limit: 30 AI requests per minute per remote IP.
-- Development OpenAPI document: `/openapi/v1.json`.
-- Provider failure automatically falls back to deterministic output.
-- Provider API keys remain on the server.
-
-
-## `GET /ai/status`
-
-Returns provider readiness without returning API keys. The response reports whether Gemini and OpenAI are enabled/configured, the selected model names, and whether local fallback is available.
-
-## Gemini provider
-
-The primary provider calls the official Gemini Interactions endpoint with `response_format.mime_type` set to `application/json` and the operation JSON schema supplied in `response_format.schema`.
-
-Provider order:
-
-1. Gemini
-2. OpenAI when configured
-3. Rule-based local fallback
-
-Gemini reads its key from `GEMINI_API_KEY`, `GOOGLE_API_KEY`, or normal ASP.NET Core `Gemini:ApiKey` configuration. Keys must never be stored in the mobile application.
+A commercial managed-AI service will require authentication, account quotas, cost controls, abuse protection, HTTPS, secret management, audit, and data-retention policy before public deployment.

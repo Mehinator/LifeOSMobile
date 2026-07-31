@@ -4,11 +4,11 @@
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   IgnorableNamespaces="uap mp">
-  <Identity Name="com.makansystem.lifeos" Publisher="CN=Makan System" Version="1.0.0.0" />
+  <Identity Name="com.mehranfarashahi.zistara" Publisher="CN=Mehran Farashahi" Version="0.3.0.0" />
   <mp:PhoneIdentity PhoneProductId="c44d94dd-2960-48a8-84df-b158b3b7fb77" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
   <Properties>
-    <DisplayName>LifeOS AI</DisplayName>
-    <PublisherDisplayName>Makan System</PublisherDisplayName>
+    <DisplayName>Zistara</DisplayName>
+    <PublisherDisplayName>Mehran Farashahi</PublisherDisplayName>
     <Logo>$placeholder$.png</Logo>
   </Properties>
   <Dependencies>
@@ -18,7 +18,7 @@
   <Applications>
     <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="LifeOS AI"
+        DisplayName="Zistara"
         Description="AI-powered personal life organizer"
         Square150x150Logo="$placeholder$.png"
         Square44x44Logo="$placeholder$.png"

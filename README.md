@@ -1,198 +1,137 @@
-# LifeOS AI — Phase 1
+# Zistara — Your Personal Life OS
 
-> Current package: **0.2.0**
+> **Alpha 1 / version 0.3.0**
+> Created by **Mehran Farashahi — مهران فراشاهی**
 
+Zistara is a local-first personal life system built with .NET MAUI, Clean Architecture, MVVM, SQLite, and replaceable AI providers. It is designed around three trust rules:
 
-LifeOS AI is an offline-first personal life organizer built with .NET MAUI, ASP.NET Core Web API, SQLite, Clean Architecture, MVVM, dependency injection, and replaceable AI providers.
+1. an unconfirmed AI inference is never presented as a fact;
+2. current time comes from the device and selected time zone, never from a language-model guess;
+3. an unrecorded day remains **Unknown**, not automatically **Failed**.
 
-This repository implements **only Phase 1**. Future capabilities are represented by extension-friendly boundaries, not unfinished production features.
+This repository keeps the established technical namespaces (`LifeOS.*`) while the product name displayed to users is **Zistara**.
 
-## Phase 1 included
+## What Alpha 1 contains
 
-- Brain Dump capture with automatic Task, Goal, Habit, or Note classification
-- Local rule-based classification when AI is disabled or unavailable
-- Task create, edit, status, completion/reopen, priority, due date, life area, optional goal link, and soft delete
-- Goal create, edit, completion/reopen, automatic linked-task progress, and soft delete
-- Daily habit create, edit, completion toggle, seven-day history, consistency, streak, and soft delete
-- Daily Planner with up to three top priorities, two recommended tasks, and two suggested habits
-- Weekly Review with completed tasks, goal progress, habit consistency, missed activities, observations, and recommendations
-- Four-area Life Balance Score: Career, Health, Learning, and Personal Development
-- English and Persian UI, including RTL layout
+- Tasks with status, priority, due date, goal link, estimated duration, minimum session, split support, preferred time, and energy requirement
+- Goals with linked-task progress
+- Habits with explicit `Completed`, `Skipped`, and `Unknown` daily states
+- Capacity-aware daily planning that never deliberately exceeds the configured daily minute budget
+- Goal steps and Habit Coach missions in the daily plan
+- Morning check-in and evening review
+- Return-after-absence awareness
+- Brain Dump classification with visible provider attribution and local fallback
+- Optional conversion of a Note capture into a confirmed private memory
+- User-controlled memory with fact status, scope, sensitivity, importance, validity, confirmation, and relationships
+- Interactive Life Graph inspired by linked-note tools
+- Ask Zistara with current time, remaining capacity, tasks, goals, habits, and confirmed memories as context
+- A confirmation gate before an AI-proposed memory is persisted
+- Habit Coach foundation: minimum viable action, daily mission, XP, level, consistency, recovery, complete/skip feedback
+- Weekly Review and Life Balance
+- English and Persian RTL UI
 - Light and dark themes
-- Local SQLite persistence and offline operation
-- ASP.NET Core AI gateway with rate limiting, structured-output validation, OpenAI adapter, and deterministic fallback
-- Unit tests, static validation, and GitHub Actions core CI
+- BYOK AI Provider Center for Gemini, OpenAI, OpenRouter, Cloudflare-compatible endpoints, Ollama, and custom OpenAI-compatible endpoints
+- API keys stored in .NET MAUI SecureStorage, not SQLite, Git, source files, or normal exports
+- Offline deterministic behavior when no provider is configured, consent is disabled, or a provider fails
 
-## Architecture
+## Important Alpha boundary
+
+Alpha 1 is a **single-person, local-device product foundation**. It does not yet include:
+
+- account registration or cloud sync;
+- shared/family workspaces;
+- calendar integration or exact free-time blocks;
+- managed Zistara AI subscriptions;
+- payments, crypto checkout, Coach Pack sales, or marketplace;
+- community analytics;
+- English/Fitness Coach Packs;
+- release signing or store publication.
+
+The older ASP.NET Core AI gateway remains in the solution for future managed-AI and server use. Normal BYOK operation in the MAUI app no longer requires manually starting that API.
+
+## Solution structure
 
 ```text
-LifeOS.Mobile
-  presentation, Shell navigation, MVVM, localization, themes
-        |
-LifeOS.Application
-  use cases, deterministic planning/review/scoring rules
-        |
 LifeOS.Domain
-  entities, invariants, enums
+  entities and invariants: tasks, memory, context, habit activity, coach
+
+LifeOS.Application
+  use cases, capacity rules, trust-aware planning and review
 
 LifeOS.Mobile.Infrastructure
-  SQLite repositories, clock, resilient AI HTTP client
+  SQLite repositories and authoritative clock
 
-LifeOS.Api
-  Phase 1 AI-only HTTP endpoints
-        |
-LifeOS.Api.Infrastructure
-  provider abstraction, OpenAI adapter, rule-based fallback
+LifeOS.Mobile
+  Zistara MAUI UI, SecureStorage provider settings, direct BYOK AI clients
+
+LifeOS.Api / LifeOS.Api.Infrastructure / LifeOS.Contracts
+  optional legacy/future managed AI gateway
 ```
 
-All user-owned Phase 1 data remains in the mobile SQLite database. The API has no Task, Goal, Habit, user-account, synchronization, or cloud-storage endpoints.
+## Requirements
 
-## Prerequisites
-
-- .NET 10 SDK compatible with `global.json`
-- .NET MAUI workload for mobile/desktop builds
+- .NET SDK 10.0.300 or a compatible .NET 10 SDK
+- .NET MAUI workload
+- Visual Studio with **.NET Multi-platform App UI development** for Windows/Android development
 - Android SDK for Android builds
-- Windows App SDK prerequisites for Windows builds
-- macOS and Xcode for iOS builds
 
-On Windows, install **.NET Multi-platform App UI development** from Visual Studio Installer. This package pins SDK `10.0.300` and workload set `10.0.302` in `global.json`.
+The repository intentionally has no active `global.json`; `global.json.example` is optional.
 
-## Repair and build on Windows
+## Validate and build
 
-Install the **.NET Multi-platform App UI development** workload through Visual Studio Installer, close Visual Studio, and run from an x64 PowerShell terminal:
+From the repository root:
 
 ```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\build-windows.ps1
+python .\scripts\static_validate.py
+
+dotnet restore .\LifeOS.sln
+dotnet build .\LifeOS.Core.slnf -c Release
+dotnet test .\tests\LifeOS.Application.Tests\LifeOS.Application.Tests.csproj -c Release
+
+dotnet build .\src\LifeOS.Mobile\LifeOS.Mobile.csproj `
+  -f net10.0-windows10.0.19041.0 `
+  -c Debug
 ```
-
-Build Android with:
-
-```powershell
-.\scripts\build-android.ps1
-```
-
-On Windows, this revision excludes the iOS target. iOS is enabled when the project is evaluated on macOS. A `maui-tizen` error does not mean this project targets Tizen; it can be a misleading workload-resolution error caused by an incomplete or mismatched MAUI installation.
-
-## Validate the core solution
-
-Linux/macOS:
-
-```bash
-./scripts/validate-core.sh
-```
-
-Windows PowerShell:
-
-```powershell
-./scripts/validate-core.ps1
-```
-
-Equivalent commands:
-
-```bash
-python3 scripts/static_validate.py
-dotnet restore LifeOS.Core.slnf
-dotnet build LifeOS.Core.slnf --configuration Release --no-restore
-dotnet test tests/LifeOS.Application.Tests/LifeOS.Application.Tests.csproj --configuration Release --no-build
-```
-
-`LifeOS.Core.slnf` deliberately excludes the MAUI presentation project so domain, application, persistence, API, and tests can be validated without installing mobile workloads.
-
-## Run the API
-
-```bash
-dotnet run --project src/LifeOS.Api
-```
-
-Development endpoints:
-
-```text
-GET  http://localhost:5180/api/v1/health
-POST http://localhost:5180/api/v1/ai/classify-brain-dump
-POST http://localhost:5180/api/v1/ai/generate-daily-plan
-POST http://localhost:5180/api/v1/ai/generate-weekly-review
-```
-
-Development OpenAPI JSON:
-
-```text
-http://localhost:5180/openapi/v1.json
-```
-
-## Run the MAUI app
 
 Android:
 
-```bash
-dotnet build src/LifeOS.Mobile/LifeOS.Mobile.csproj -f net10.0-android
-```
-
-Windows:
-
-```bash
-dotnet build src/LifeOS.Mobile/LifeOS.Mobile.csproj -f net10.0-windows10.0.19041.0
-```
-
-iOS, on macOS with Xcode:
-
-```bash
-dotnet build src/LifeOS.Mobile/LifeOS.Mobile.csproj -f net10.0-ios
-```
-
-The Android emulator uses `http://10.0.2.2:5180/`. Windows and the iOS Simulator use `http://localhost:5180/`. For a physical device, change `ApiDefaults.BaseUrl` in `src/LifeOS.Mobile/Services/AppServices.cs` to a reachable HTTPS address.
-
-## Enable OpenAI
-
-The API works without an API key by using the deterministic provider. To enable OpenAI, use user secrets:
-
-```bash
-dotnet user-secrets set "OpenAI:Enabled" "true" --project src/LifeOS.Api
-dotnet user-secrets set "OpenAI:ApiKey" "YOUR_KEY" --project src/LifeOS.Api
-dotnet user-secrets set "OpenAI:Model" "YOUR_SUPPORTED_MODEL" --project src/LifeOS.Api
-```
-
-The user must also enable AI processing consent in the mobile Settings page. Provider credentials are never stored in the mobile application.
-
-## Development networking
-
-- Android clear-text HTTP is enabled only to support local emulator development.
-- Use HTTPS and remove broad clear-text allowances before release.
-- The Phase 1 API is an AI gateway, not a public multi-user backend. Add production authentication before exposing a paid provider endpoint to the internet.
-
-## Deliberately not implemented
-
-- User accounts and authentication
-- Cloud synchronization or multi-device support
-- AI memory or vector storage
-- Calendar synchronization
-- Finance, relationships, family management, or health-device integrations
-- Voice assistant, wearables, smart notifications, or collaboration
-- Team workspaces, event sourcing, microservices, or message brokers
-
-See `docs/PHASE1_ACCEPTANCE.md` for the exact product boundary and `docs/BUILD_VALIDATION.md` for validation status.
-
-## SDK and workload compatibility
-
-The distributable intentionally has no active `global.json`. Pinning a specific `workloadVersion` can break SDK resolution on another machine. `global.json.example` is optional and deliberately does not pin a workload version.
-
-## First run
-
-On Windows, the navigation sidebar is always visible. Start with **Brain Dump**, **Tasks**, **Goals**, or **Habits**. The Dashboard intentionally does not generate an empty plan; it becomes active after at least one task or habit is created.
-
-
-## Gemini AI setup
-
-Gemini is the primary AI provider in version 0.2.0. Never hardcode a provider key in the repository or MAUI app.
-
-On Windows:
-
 ```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\configure-gemini.ps1
-.\scripts\run-development.ps1
+dotnet build .\src\LifeOS.Mobile\LifeOS.Mobile.csproj -f net10.0-android -c Debug
 ```
 
-The key is stored as the current Windows user's `GEMINI_API_KEY` environment variable. The backend exposes a secret-free status endpoint at `http://localhost:5180/api/v1/ai/status`. Enable AI processing consent in the app Settings page before testing Brain Dump, Daily Plan, and Weekly Review.
+Convenience scripts remain in `scripts/`.
 
-See `docs/GEMINI_SETUP.md` for security and troubleshooting details.
+## First-run flow
+
+1. Open **Settings** and confirm language, theme, daily capacity, and time zone.
+2. Open **AI Provider Center**. Select Local mode, or configure and test your own provider.
+3. Enable AI processing consent in Settings when using an external provider.
+4. Add a Task, Goal, Habit, or Brain Dump entry.
+5. Use Morning Check-in, generate the daily plan, then complete the Evening Review.
+6. Start one Habit Coach from the Habit Coach page.
+7. Add or confirm memories and inspect them in Life Graph.
+8. Use Ask Zistara to request advice grounded in current app data.
+
+## AI safety behavior
+
+The model does not receive the SQLite database. Zistara constructs a bounded context containing only data needed for the current operation. AI output is treated as advice and validated before domain data is changed.
+
+- Memory proposals are drafts until the user confirms them.
+- The assistant is instructed not to infer motives such as migration from “I want to learn a language.”
+- Exact time comes from `IClock` and the configured time zone.
+- Planner capacity is enforced again after AI output.
+- Provider failure switches to local deterministic rules and is shown in the UI.
+
+## Secret handling
+
+Never commit API keys. The key previously shared in a chat or ticket must be considered exposed and rotated. Zistara stores the active BYOK secret in platform SecureStorage.
+
+## Documentation
+
+- [Alpha 1 product boundary](docs/ZISTARA_ALPHA1.md)
+- [Product blueprint](docs/PRODUCT_BLUEPRINT.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Database](docs/DATABASE.md)
+- [Security and privacy](docs/SECURITY.md)
+- [Acceptance checklist](docs/PHASE1_ACCEPTANCE.md)
+- [Build validation](docs/BUILD_VALIDATION.md)

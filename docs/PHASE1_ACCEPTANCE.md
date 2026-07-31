@@ -1,69 +1,121 @@
-# Phase 1 Acceptance Checklist
+# Zistara Alpha 1 Acceptance Checklist
+
+## Branding
+
+- [x] Product display name is Zistara.
+- [x] Creator is shown as Mehran Farashahi / مهران فراشاهی.
+- [x] Assembly metadata contains creator, product, company, and copyright.
+
+## Local-first operation
+
+- [x] Task, Goal, Habit, Memory, Coach, Check-in, Plan, and Review data use SQLite.
+- [x] Normal BYOK operation does not require the ASP.NET API.
+- [x] External AI failure preserves local functionality.
+
+## AI Provider Center
+
+- [x] Provider can be selected in UI.
+- [x] Base URL and model can be configured.
+- [x] Connection can be tested.
+- [x] API key uses SecureStorage.
+- [x] Key can be removed.
+- [x] Output source is displayed.
+- [x] Local fallback is explicit.
+
+## Trust and context
+
+- [x] Device/configured time zone is authoritative.
+- [x] UTC timestamps and local dates are separated.
+- [x] Last visit and last meaningful activity are tracked.
+- [x] Return after absence is acknowledged.
+- [x] Explicit Fact, Imported Fact, Observed Pattern, Inference, and Confirmed Inference exist.
+- [x] Confirming an inference changes its status.
+- [x] AI prompt prohibits unsupported motives.
 
 ## Brain Dump
 
-- [x] Capture free-form text quickly.
-- [x] Automatically classify as Task, Goal, Habit, or Note.
-- [x] Preserve the raw input and processing status.
-- [x] Display recent captures, including Note classifications.
-- [x] Fall back locally when the API is unavailable or AI consent is disabled.
+- [x] Capture and classify Task, Goal, Habit, or Note.
+- [x] Preserve raw input and provider.
+- [x] Create a local entity.
+- [x] Offer explicit Save as Memory for Note results.
+- [x] Local fallback remains usable.
 
-## Tasks
+## Tasks and Goals
 
-- [x] Create, edit, soft-delete, complete, and reopen tasks.
-- [x] Support Pending, In Progress, and Completed statuses.
-- [x] Support Low, Medium, High, and Critical priority.
-- [x] Support optional due date, life area, and goal link.
-
-## Goals
-
-- [x] Create, edit, complete/reopen, and soft-delete goals.
-- [x] Link multiple tasks to a goal.
-- [x] Calculate progress from active linked tasks.
-- [x] Display linked-task count and progress.
+- [x] CRUD and soft delete.
+- [x] Task status, priority, due date, life area, and goal link.
+- [x] Task estimated minutes, minimum session, splitting, preferred time, and energy.
+- [x] Goal importance and linked-task progress.
 
 ## Habits
 
-- [x] Create, edit, track, and soft-delete daily habits.
-- [x] Prevent duplicate completion for one habit/date.
-- [x] Toggle today's completion.
-- [x] Calculate current streak.
-- [x] Display seven-day completion history and consistency.
+- [x] Create, edit, and soft-delete.
+- [x] Completed, Skipped, and Unknown states.
+- [x] Unknown is represented by no explicit resolution row.
+- [x] Unknown is not counted as explicit failure.
+- [x] Seven-day history distinguishes ✓, ×, and ·.
+- [x] Resolved consistency excludes Unknown days.
+- [x] Explicit Skip ends the resolved streak; Unknown pauses it.
 
-## Daily Planner
+## Daily lifecycle
 
-- [x] Rank candidates deterministically from priority, due date, goal importance, and inactivity.
-- [x] Generate up to three Top Priorities.
-- [x] Generate up to two Recommended Tasks.
-- [x] Generate up to two Suggested Habits.
-- [x] Validate AI source IDs against supplied candidates.
-- [x] Persist one stable plan per local date.
+- [x] Morning focus and energy.
+- [x] Evening reflection.
+- [x] Check-ins persist by local date.
 
-## Weekly Review
+## Planner
 
-- [x] Display completed-task count.
-- [x] Display current goal progress summary.
-- [x] Display habit consistency.
-- [x] Count missed overdue tasks and missed habit activities.
-- [x] Generate simple observations and recommendations.
-- [x] Persist and reload the latest review.
+- [x] Plan can be generated from Task, Goal, Habit, or Coach data.
+- [x] Goal-only users can generate a goal step.
+- [x] Total planned minutes do not exceed configured daily capacity.
+- [x] Unsplittable/minimum-session rules are enforced.
+- [x] Provider source and reason are shown.
+- [x] Coach mission replaces a duplicate generic habit suggestion.
 
-## Life Balance
+## Memory and Life Graph
 
-- [x] Score Career, Health, Learning, and Personal Development.
-- [x] Combine task completion, goal progress, and habit consistency.
-- [x] Exclude areas with no data rather than treating them as zero.
-- [x] Display area scores and an overall score.
+- [x] Create explicit memory.
+- [x] Set kind, scope, sensitivity, importance, occurred date, and expiry.
+- [x] Create relationships.
+- [x] Confirm or delete memory.
+- [x] Ask Zistara memory proposal requires confirmation.
+- [x] Graph supports pan and zoom.
+- [x] Unconfirmed inference has distinct styling.
 
-## UX and engineering
+## Ask Zistara
 
-- [x] Dashboard, Brain Dump, Tasks, Goals, Habits, Reports, and Settings navigation.
-- [x] English and Persian RTL.
-- [x] Light and dark themes.
-- [x] Offline-first SQLite persistence.
-- [x] Replaceable AI provider and mobile privacy consent.
-- [x] Unit tests and CI definition.
-- [ ] Device-level accessibility and visual-polish QA.
-- [ ] Android, Windows, and iOS release signing.
-- [ ] Production-provider prompt evaluation and cost testing.
-- [ ] Production API authentication and HTTPS deployment.
+- [x] Receives authoritative local time and time zone.
+- [x] Receives daily capacity, planned minutes, and remaining capacity.
+- [x] Receives tasks, goals, habits, and confirmed/relevant memory.
+- [x] Does not claim exact time slots without availability-block data.
+- [x] Displays provider and evidence summary.
+
+## Habit Coach
+
+- [x] Start one program per habit.
+- [x] Set minimum viable action and daily minute budget.
+- [x] Generate one mission per local date.
+- [x] Complete or explicitly skip a mission.
+- [x] Sync mission result to habit resolution.
+- [x] Award XP and calculate level.
+- [x] Track recovery after explicit skipped missions.
+- [x] Add pending mission to daily plan within capacity.
+
+## Reports
+
+- [x] Weekly measured metrics.
+- [x] Only explicit skipped habit activity contributes to missed habit count.
+- [x] Goal progress summary.
+- [x] Provider/local source label.
+- [x] Life Balance.
+
+## Validation still required on developer machine
+
+- [ ] `dotnet restore` on the target repository.
+- [ ] core Release build.
+- [ ] xUnit test execution.
+- [ ] MAUI Windows build and runtime smoke test.
+- [ ] MAUI Android build and runtime smoke test.
+- [ ] real Gemini test using a rotated key.
+- [ ] visual, accessibility, and RTL QA.
+- [ ] release signing.

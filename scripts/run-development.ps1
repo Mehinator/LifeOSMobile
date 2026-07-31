@@ -13,6 +13,25 @@ $aiStatusUrl = "http://localhost:5180/api/v1/ai/status"
 
 Set-Location $root
 
+if ($Target -eq "Windows") {
+    Write-Host "Validating Zistara source..." -ForegroundColor Cyan
+    python .\scripts\static_validate.py
+    if ($LASTEXITCODE -ne 0) {
+        throw "Static validation failed with code $LASTEXITCODE."
+    }
+
+    Write-Host "Running Zistara for Windows..." -ForegroundColor Cyan
+    Write-Host "BYOK providers are configured inside Settings > AI Provider Center; the ASP.NET API is not required." -ForegroundColor Yellow
+    dotnet run --project $mobileProject -f net10.0-windows10.0.19041.0 -c Debug
+    if ($LASTEXITCODE -ne 0) {
+        throw "Zistara exited with code $LASTEXITCODE."
+    }
+    return
+}
+
+Write-Host "Starting the optional legacy/future managed-AI API..." -ForegroundColor Cyan
+Write-Host "Normal Zistara BYOK usage does not require this process." -ForegroundColor Yellow
+
 if ([string]::IsNullOrWhiteSpace($env:GEMINI_API_KEY)) {
     $storedKey = [Environment]::GetEnvironmentVariable("GEMINI_API_KEY", "User")
     if (-not [string]::IsNullOrWhiteSpace($storedKey)) {
@@ -21,17 +40,15 @@ if ([string]::IsNullOrWhiteSpace($env:GEMINI_API_KEY)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($env:GEMINI_API_KEY)) {
-    Write-Warning "GEMINI_API_KEY is not configured. The API will use the local rule-based fallback."
-    Write-Host "Run .\scripts\configure-gemini.ps1 with a NEW key." -ForegroundColor Yellow
+    Write-Warning "GEMINI_API_KEY is not configured for the optional API. It will use its local fallback."
 }
 
-Write-Host "Building LifeOS API..." -ForegroundColor Cyan
+Write-Host "Building optional API..." -ForegroundColor Cyan
 dotnet build $apiProject -c Debug
 if ($LASTEXITCODE -ne 0) {
-    throw "LifeOS API build failed with code $LASTEXITCODE."
+    throw "Optional API build failed with code $LASTEXITCODE."
 }
 
-Write-Host "Starting LifeOS API on http://localhost:5180 ..." -ForegroundColor Cyan
 $apiProcess = Start-Process -FilePath "dotnet" -ArgumentList @(
     "run",
     "--project", $apiProject,
@@ -50,30 +67,20 @@ try {
         }
         catch {
             if ($apiProcess.HasExited) {
-                throw "LifeOS API exited before becoming ready. Build the API and retry."
+                throw "The optional API exited before becoming ready."
             }
         }
     }
 
     if (-not $ready) {
-        throw "LifeOS API did not become ready within 30 seconds."
+        throw "The optional API did not become ready within 30 seconds."
     }
 
-    Write-Host "API is ready." -ForegroundColor Green
+    Write-Host "Optional API is ready." -ForegroundColor Green
     $status = Invoke-RestMethod -Uri $aiStatusUrl -TimeoutSec 5
-    Write-Host ("Gemini configured: {0}; model: {1}" -f $status.gemini.configured, $status.gemini.model)
-
-    if ($Target -eq "ApiOnly") {
-        Write-Host "API-only mode. Press Ctrl+C to stop." -ForegroundColor Yellow
-        Wait-Process -Id $apiProcess.Id
-        return
-    }
-
-    Write-Host "Building and running the Windows app..." -ForegroundColor Cyan
-    dotnet run --project $mobileProject -f net10.0-windows10.0.19041.0 -c Debug
-    if ($LASTEXITCODE -ne 0) {
-        throw "The Windows app exited with code $LASTEXITCODE."
-    }
+    $status | ConvertTo-Json -Depth 10 | Write-Host
+    Write-Host "Press Ctrl+C to stop." -ForegroundColor Yellow
+    Wait-Process -Id $apiProcess.Id
 }
 finally {
     if ($null -ne $apiProcess -and -not $apiProcess.HasExited) {

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0 - Zistara Alpha 1: Context & Coach Foundation
+
+- Renamed the user-facing product to **Zistara** and added creator attribution for **Mehran Farashahi / مهران فراشاهی**.
+- Added direct BYOK provider configuration in the MAUI UI for Gemini, OpenAI-compatible services, OpenRouter, Cloudflare-compatible endpoints, Ollama, and custom endpoints.
+- Provider secrets now use platform SecureStorage; no key is embedded in source or SQLite.
+- Added explicit provider attribution, connection testing, consent gating, and local fallback.
+- Added authoritative time-zone-aware context and return-after-absence awareness.
+- Added Morning Check-in and Evening Review persistence.
+- Added task duration, minimum-session, split, preferred-time, and energy metadata.
+- Reworked daily planning to enforce a configured capacity, support goal-only plans, and include Habit Coach missions.
+- Added Completed, Skipped, and Unknown habit states. Unknown no longer counts as an explicit failure.
+- Added idempotent SQLite migration from 0.2.x, preserving task data, plan/review attribution, planned minutes, and legacy habit completions.
+- Added Memory Inbox, fact/inference trust status, confirmation, expiry, relationships, and Life Graph.
+- Added Ask Zistara with bounded personal context, remaining capacity, evidence summary, and confirm-before-save memory proposals.
+- Added Habit Coach foundation with minimum viable action, daily mission, XP, level, recovery, and report data.
+- Added structural validation coverage and domain tests for trust, time/context entities, planning metadata, and resolved streak behavior.
+- Updated documentation for Alpha boundaries, security, database schema 6, product blueprint, and roadmap.
+
 ## 0.2.0 - Gemini AI integration
 
 - Added `GeminiAiProvider` using the official Gemini Interactions REST API.

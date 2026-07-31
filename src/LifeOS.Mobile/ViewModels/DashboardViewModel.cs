@@ -17,16 +17,33 @@ public sealed partial class DashboardViewModel(
     HabitService habits,
     GoalService goals,
     LifeBalanceService balance,
+    DailyLifecycleService lifecycle,
     IClock clock,
-    LocalizationService text) : BaseViewModel
+    LocalizationService text,
+    IAiRuntimeStatus aiStatus,
+    IAiProviderStore providerStore,
+    LifeContextService lifeContext,
+    IPlanningSettings planningSettings) : BaseViewModel
 {
     public ObservableCollection<DailyPlanItem> PlanItems { get; } = new();
     public ObservableCollection<HabitDayStatus> TodayHabits { get; } = new();
     public ObservableCollection<GoalWithProgress> ActiveGoals { get; } = new();
 
     [ObservableProperty] private string _planSummary = string.Empty;
+    [ObservableProperty] private string _planSource = string.Empty;
     [ObservableProperty] private string _balanceScore = "--";
     [ObservableProperty] private string _balanceMessage = string.Empty;
+    [ObservableProperty] private string _welcomeMessage = string.Empty;
+    [ObservableProperty] private string _aiStatusText = string.Empty;
+    [ObservableProperty] private string _capacityText = string.Empty;
+    [ObservableProperty] private string _morningFocus = string.Empty;
+    [ObservableProperty] private int _selectedEnergyIndex = 1;
+    [ObservableProperty] private string _eveningReflection = string.Empty;
+    [ObservableProperty] private string _morningStatus = string.Empty;
+    [ObservableProperty] private string _eveningStatus = string.Empty;
+    [ObservableProperty] private bool _showMorningCheckIn;
+    [ObservableProperty] private bool _showEveningCheckIn;
+    [ObservableProperty] private bool _isAiConnected;
     [ObservableProperty] private bool _hasPlan;
     [ObservableProperty] private bool _hasHabits;
     [ObservableProperty] private bool _hasGoals;
@@ -48,8 +65,31 @@ public sealed partial class DashboardViewModel(
 
         HasHabits = TodayHabits.Count > 0;
         HasGoals = ActiveGoals.Count > 0;
-        CanGeneratePlan = openTasks.Count > 0 || TodayHabits.Count > 0;
+        CanGeneratePlan = openTasks.Count > 0 || TodayHabits.Count > 0 || ActiveGoals.Count > 0;
         IsEmpty = openTasks.Count == 0 && TodayHabits.Count == 0 && ActiveGoals.Count == 0;
+        WelcomeMessage = lifeContext.BuildWelcomeMessage(text.IsPersian);
+        CapacityText = text.IsPersian
+            ? $"ظرفیت امروز: {planningSettings.DailyAvailableMinutes} دقیقه"
+            : $"Today's capacity: {planningSettings.DailyAvailableMinutes} minutes";
+
+        var contextSnapshot = lifeContext.GetSnapshot();
+        var checkIn = await lifecycle.GetTodayAsync();
+        MorningFocus = checkIn.MorningFocus;
+        SelectedEnergyIndex = (int)checkIn.MorningEnergy;
+        EveningReflection = checkIn.EveningReflection;
+        MorningStatus = checkIn.HasMorningCheckIn ? text["MorningSaved"] : string.Empty;
+        EveningStatus = checkIn.HasEveningCheckIn ? text["EveningSaved"] : string.Empty;
+        ShowMorningCheckIn = contextSnapshot.LocalNow.Hour < 18 || checkIn.HasMorningCheckIn;
+        ShowEveningCheckIn = contextSnapshot.LocalNow.Hour >= 17 || checkIn.HasEveningCheckIn;
+
+        var provider = await providerStore.LoadAsync();
+        var runtime = aiStatus.Current;
+        IsAiConnected = runtime.IsAiConnected;
+        AiStatusText = runtime.IsAiConnected
+            ? $"{text["AiConnected"]}: {runtime.ProviderName} / {runtime.Model}"
+            : provider.Kind == AiProviderKind.Local || !provider.IsConfigured
+                ? text["LocalFallback"]
+                : $"{provider.DisplayName} configured • {text["LocalFallback"]} until tested";
 
         var saved = await plans.GetByDateAsync(clock.LocalToday, CancellationToken.None);
         if (saved is null)
@@ -57,6 +97,7 @@ public sealed partial class DashboardViewModel(
             PlanItems.Clear();
             HasPlan = false;
             PlanSummary = text["PlanNotGenerated"];
+            PlanSource = string.Empty;
         }
         else
         {
@@ -77,6 +118,24 @@ public sealed partial class DashboardViewModel(
     });
 
     [RelayCommand]
+    private Task SaveMorningAsync() => RunAsync(async () =>
+    {
+        await lifecycle.SaveMorningAsync(
+            MorningFocus,
+            (DailyEnergyLevel)Math.Clamp(SelectedEnergyIndex, 0, 2));
+        MorningStatus = text["MorningSaved"];
+        lifeContext.MarkMeaningfulActivity();
+    });
+
+    [RelayCommand]
+    private Task SaveEveningAsync() => RunAsync(async () =>
+    {
+        await lifecycle.SaveEveningAsync(EveningReflection);
+        EveningStatus = text["EveningSaved"];
+        lifeContext.MarkMeaningfulActivity();
+    });
+
+    [RelayCommand]
     public Task GeneratePlanAsync() => RunAsync(async () =>
     {
         if (!CanGeneratePlan)
@@ -89,11 +148,20 @@ public sealed partial class DashboardViewModel(
 
         var generated = await planner.GenerateAsync(text.Language);
         ApplyPlan(generated.Plan, generated.Items);
+        lifeContext.MarkMeaningfulActivity();
+        var runtime = aiStatus.Current;
+        IsAiConnected = runtime.IsAiConnected;
+        AiStatusText = runtime.IsAiConnected
+            ? $"{text["AiConnected"]}: {runtime.ProviderName} / {runtime.Model}"
+            : text["LocalFallback"];
     });
 
     private void ApplyPlan(DailyPlan plan, IReadOnlyList<DailyPlanItem> items)
     {
         PlanSummary = plan.Summary;
+        PlanSource = plan.GenerationSource == PlanGenerationSource.ArtificialIntelligence
+            ? text["GeneratedBy"] + ": " + (string.IsNullOrWhiteSpace(plan.ProviderName) ? "AI" : plan.ProviderName)
+            : text["GeneratedLocally"];
         Replace(PlanItems, items);
         HasPlan = items.Count > 0;
     }

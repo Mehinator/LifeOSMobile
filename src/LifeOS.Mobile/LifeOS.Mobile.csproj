@@ -13,10 +13,10 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
 
-    <ApplicationTitle>LifeOS AI</ApplicationTitle>
-    <ApplicationId>com.makansystem.lifeos</ApplicationId>
-    <ApplicationDisplayVersion>0.2.0</ApplicationDisplayVersion>
-    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationTitle>Zistara</ApplicationTitle>
+    <ApplicationId>com.mehranfarashahi.zistara</ApplicationId>
+    <ApplicationDisplayVersion>0.3.0</ApplicationDisplayVersion>
+    <ApplicationVersion>3</ApplicationVersion>
 
     <WindowsPackageType>None</WindowsPackageType>
 

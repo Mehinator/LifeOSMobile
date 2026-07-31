@@ -7,12 +7,18 @@ namespace LifeOS.Mobile;
 internal static class AppRoutes
 {
     public const string Dashboard = "dashboard";
+    public const string AskZistara = "ask-zistara";
     public const string BrainDump = "brain-dump";
     public const string Tasks = "tasks";
     public const string Goals = "goals";
     public const string Habits = "habits";
+    public const string HabitCoach = "habit-coach";
+    public const string Memory = "memory";
+    public const string LifeGraph = "life-graph";
     public const string Reports = "reports";
+    public const string AiProviders = "ai-providers";
     public const string Settings = "settings";
+    public const string About = "about";
 }
 
 public sealed class AppShell : Shell
@@ -26,7 +32,7 @@ public sealed class AppShell : Shell
 
 #if WINDOWS
         FlyoutBehavior = FlyoutBehavior.Locked;
-        FlyoutWidth = 250;
+        FlyoutWidth = 270;
 #else
         FlyoutBehavior = FlyoutBehavior.Flyout;
 #endif
@@ -35,12 +41,18 @@ public sealed class AppShell : Shell
         FlyoutFooter = CreateFooter(text);
 
         AddNavigationItem(AppRoutes.Dashboard, text["Dashboard"], services.GetRequiredService<DashboardPage>());
+        AddNavigationItem(AppRoutes.AskZistara, text["AskZistara"], services.GetRequiredService<AskZistaraPage>());
         AddNavigationItem(AppRoutes.BrainDump, text["BrainDump"], services.GetRequiredService<BrainDumpPage>());
         AddNavigationItem(AppRoutes.Tasks, text["Tasks"], services.GetRequiredService<TasksPage>());
         AddNavigationItem(AppRoutes.Goals, text["Goals"], services.GetRequiredService<GoalsPage>());
         AddNavigationItem(AppRoutes.Habits, text["Habits"], services.GetRequiredService<HabitsPage>());
+        AddNavigationItem(AppRoutes.HabitCoach, text["HabitCoach"], services.GetRequiredService<HabitCoachPage>());
+        AddNavigationItem(AppRoutes.Memory, text["Memory"], services.GetRequiredService<MemoryPage>());
+        AddNavigationItem(AppRoutes.LifeGraph, text["LifeGraph"], services.GetRequiredService<MemoryGraphPage>());
         AddNavigationItem(AppRoutes.Reports, text["Reports"], services.GetRequiredService<ReportsPage>());
+        AddNavigationItem(AppRoutes.AiProviders, text["AiProviderCenter"], services.GetRequiredService<AiProviderCenterPage>());
         AddNavigationItem(AppRoutes.Settings, text["Settings"], services.GetRequiredService<SettingsPage>());
+        AddNavigationItem(AppRoutes.About, text["About"], services.GetRequiredService<AboutPage>());
 
         SetNavBarIsVisible(this, true);
     }
@@ -79,7 +91,7 @@ public sealed class AppShell : Shell
         var title = new Label
         {
             Text = text["AppTitle"],
-            FontSize = 24,
+            FontSize = 27,
             FontAttributes = FontAttributes.Bold
         };
         title.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
@@ -92,11 +104,18 @@ public sealed class AppShell : Shell
         };
         subtitle.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
 
+        var creator = new Label
+        {
+            Text = "Mehran Farashahi",
+            FontSize = 10
+        };
+        creator.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
+
         var container = new VerticalStackLayout
         {
             Padding = new Thickness(20, 24, 20, 18),
             Spacing = 4,
-            Children = { title, subtitle }
+            Children = { title, subtitle, creator }
         };
         container.SetDynamicResource(VisualElement.BackgroundColorProperty, "CardBackground");
         return container;
@@ -106,8 +125,8 @@ public sealed class AppShell : Shell
     {
         var label = new Label
         {
-            Text = text["PhaseOneLabel"],
-            FontSize = 11,
+            Text = $"{text["PhaseOneLabel"]}\nCreated by Mehran Farashahi",
+            FontSize = 10,
             Margin = new Thickness(20, 10, 20, 18)
         };
         label.SetDynamicResource(Label.TextColorProperty, "TextSecondary");

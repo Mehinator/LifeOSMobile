@@ -6,10 +6,19 @@ namespace LifeOS.Application.Abstractions;
 public interface IClock
 {
     DateTimeOffset UtcNow { get; }
+    DateTimeOffset LocalNow { get; }
     DateOnly LocalToday { get; }
+    string TimeZoneId { get; }
     DateTimeOffset ToUtcStartOfDay(DateOnly localDate);
+    DateTimeOffset ToLocal(DateTimeOffset utcDateTime);
 }
 public interface IUserPrivacySettings { bool AiProcessingAllowed { get; set; } }
+public interface IPlanningSettings { int DailyAvailableMinutes { get; set; } }
+public interface ITimeZoneSettings
+{
+    bool UseDeviceTimeZone { get; set; }
+    string TimeZoneId { get; set; }
+}
 
 public interface ITaskRepository
 {
@@ -36,6 +45,10 @@ public interface IHabitRepository
     Task RemoveCompletionAsync(Guid habitId, DateOnly date, CancellationToken ct);
     Task<IReadOnlyList<HabitCompletion>> GetCompletionsAsync(Guid habitId, DateOnly from, DateOnly to, CancellationToken ct);
     Task<IReadOnlyList<HabitCompletion>> GetAllCompletionsAsync(DateOnly from, DateOnly to, CancellationToken ct);
+    Task<ActivityResolution> GetResolutionAsync(Guid habitId, DateOnly date, CancellationToken ct);
+    Task SetResolutionAsync(HabitActivity activity, CancellationToken ct);
+    Task RemoveResolutionAsync(Guid habitId, DateOnly date, CancellationToken ct);
+    Task<IReadOnlyList<HabitActivity>> GetResolutionsAsync(Guid habitId, DateOnly from, DateOnly to, CancellationToken ct);
 }
 
 public interface IBrainDumpRepository { Task UpsertAsync(BrainDumpEntry entry, CancellationToken ct); Task<IReadOnlyList<BrainDumpEntry>> GetRecentAsync(int count, CancellationToken ct); }
@@ -51,13 +64,91 @@ public interface IWeeklyReviewAdvisor { Task<ReviewAdvice> AdviseAsync(ReviewCon
 public sealed record ClassificationAdvice(BrainDumpClassification Classification, string Title, string? Description,
     TaskPriority Priority, LifeArea? LifeArea, decimal Confidence, string Provider);
 public sealed record PlanningTask(Guid Id, string Title, TaskPriority Priority, DateTimeOffset? DueDateUtc,
-    int GoalImportance, LifeArea? LifeArea, int LocalScore);
+    int GoalImportance, LifeArea? LifeArea, int LocalScore, int EstimatedMinutes, int MinimumSessionMinutes,
+    bool CanBeSplit, PreferredTimeOfDay PreferredTimeOfDay, EnergyRequirement RequiredEnergy);
+public sealed record PlanningGoal(Guid Id, string Title, int Importance, LifeArea LifeArea, decimal ProgressPercent);
 public sealed record PlanningHabit(Guid Id, string Title, LifeArea LifeArea, int CurrentStreak, bool CompletedToday);
-public sealed record PlanningContext(DateOnly Date, IReadOnlyList<PlanningTask> Tasks, IReadOnlyList<PlanningHabit> Habits);
-public sealed record PlanningItem(Guid SourceId, PlanItemType Type, string Title, int Rank, string Reason);
+public sealed record PlanningContext(DateOnly Date, int AvailableMinutes, IReadOnlyList<PlanningTask> Tasks,
+    IReadOnlyList<PlanningGoal> Goals, IReadOnlyList<PlanningHabit> Habits);
+public sealed record PlanningItem(Guid SourceId, PlanItemType Type, string Title, int Rank, string Reason, int PlannedMinutes);
 public sealed record PlanningAdvice(string Summary, IReadOnlyList<PlanningItem> Items, string Provider, bool IsAiGenerated);
 public sealed record ReviewGoal(Guid Id, string Title, decimal ProgressPercent, decimal PreviousProgressPercent);
 public sealed record ReviewHabit(Guid Id, string Title, decimal ConsistencyPercent, int CurrentStreak);
 public sealed record ReviewContext(DateOnly Start, DateOnly End, int CompletedTaskCount, int MissedActivityCount,
     IReadOnlyList<ReviewGoal> Goals, IReadOnlyList<ReviewHabit> Habits);
 public sealed record ReviewAdvice(string Observations, string Recommendations, string Provider, bool IsAiGenerated);
+
+
+public interface IDailyCheckInRepository
+{
+    Task<DailyCheckIn?> GetByDateAsync(DateOnly date, CancellationToken ct);
+    Task UpsertAsync(DailyCheckIn checkIn, CancellationToken ct);
+}
+
+public interface IMemoryRepository
+{
+    Task<IReadOnlyList<MemoryNode>> GetNodesAsync(bool includeExpired, DateTimeOffset utcNow, CancellationToken ct);
+    Task<MemoryNode?> GetNodeByIdAsync(Guid id, CancellationToken ct);
+    Task UpsertNodeAsync(MemoryNode node, CancellationToken ct);
+    Task<IReadOnlyList<MemoryEdge>> GetEdgesAsync(CancellationToken ct);
+    Task UpsertEdgeAsync(MemoryEdge edge, CancellationToken ct);
+}
+
+public interface ICoachRepository
+{
+    Task<IReadOnlyList<HabitCoachProgram>> GetProgramsAsync(CancellationToken ct);
+    Task<HabitCoachProgram?> GetProgramByHabitIdAsync(Guid habitId, CancellationToken ct);
+    Task UpsertProgramAsync(HabitCoachProgram program, CancellationToken ct);
+    Task<CoachMission?> GetMissionAsync(Guid programId, DateOnly date, CancellationToken ct);
+    Task<IReadOnlyList<CoachMission>> GetMissionsAsync(Guid programId, DateOnly from, DateOnly to, CancellationToken ct);
+    Task UpsertMissionAsync(CoachMission mission, CancellationToken ct);
+}
+
+public interface IPersonalAssistant
+{
+    Task<AssistantAdvice> AskAsync(AssistantContext context, string message, string language, CancellationToken ct);
+}
+
+public sealed record AssistantMemory(
+    Guid Id,
+    string Title,
+    string Summary,
+    MemoryKind Kind,
+    FactStatus FactStatus,
+    bool IsUserConfirmed,
+    DateTimeOffset? ValidUntilUtc);
+
+public sealed record AssistantGoal(Guid Id, string Title, int Importance, decimal ProgressPercent, LifeArea LifeArea);
+public sealed record AssistantTask(Guid Id, string Title, TaskPriority Priority, DateTimeOffset? DueDateUtc, int EstimatedMinutes);
+public sealed record AssistantHabit(Guid Id, string Title, int CurrentStreak, bool CompletedToday, LifeArea LifeArea);
+public sealed record AssistantContext(
+    DateTimeOffset UtcNow,
+    DateTimeOffset LocalNow,
+    string TimeZoneId,
+    int DaysSinceLastMeaningfulActivity,
+    int DailyAvailableMinutes,
+    int PlannedMinutes,
+    int RemainingCapacityMinutes,
+    DailyEnergyLevel? MorningEnergy,
+    string MorningFocus,
+    IReadOnlyList<AssistantTask> Tasks,
+    IReadOnlyList<AssistantGoal> Goals,
+    IReadOnlyList<AssistantHabit> Habits,
+    IReadOnlyList<AssistantMemory> Memories);
+
+public sealed record AssistantAdvice(
+    string Message,
+    string Provider,
+    bool IsAiGenerated,
+    string EvidenceSummary,
+    MemoryProposal? ProposedMemory);
+
+public sealed record MemoryProposal(
+    string Title,
+    string OriginalText,
+    string Summary,
+    MemoryKind Kind,
+    MemoryScope Scope,
+    FactStatus FactStatus,
+    decimal Confidence,
+    DateTimeOffset? ValidUntilUtc);
