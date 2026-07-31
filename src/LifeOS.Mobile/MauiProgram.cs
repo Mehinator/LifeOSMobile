@@ -21,6 +21,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<ITimeZoneSettings>(sp => sp.GetRequiredService<PreferencesSettings>());
         builder.Services.AddSingleton<LocalizationService>();
         builder.Services.AddSingleton<ThemeService>();
+        builder.Services.AddSingleton<IDiagnosticLogger, DiagnosticLogger>();
         builder.Services.AddSingleton<IClock, SystemClock>();
         builder.Services.AddSingleton<LifeContextService>();
 
@@ -36,6 +37,9 @@ public static class MauiProgram
         builder.Services.AddSingleton<IMemoryRepository, MemoryRepository>();
         builder.Services.AddSingleton<ICoachRepository, CoachRepository>();
         builder.Services.AddSingleton<IDailyCheckInRepository, DailyCheckInRepository>();
+        builder.Services.AddSingleton<IUserProfileRepository, UserProfileRepository>();
+        builder.Services.AddSingleton<ILifeWheelRepository, LifeWheelRepository>();
+        builder.Services.AddSingleton<IPerformanceSnapshotRepository, PerformanceSnapshotRepository>();
 
         builder.Services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(35) });
         builder.Services.AddSingleton<IAiProviderStore, AiProviderStore>();
@@ -57,6 +61,9 @@ public static class MauiProgram
         builder.Services.AddSingleton<HabitCoachService>();
         builder.Services.AddSingleton<DailyLifecycleService>();
         builder.Services.AddSingleton<PersonalAssistantContextBuilder>();
+        builder.Services.AddSingleton<UserProfileService>();
+        builder.Services.AddSingleton<LifeWheelService>();
+        builder.Services.AddSingleton<PerformanceScoreService>();
 
         builder.Services.AddTransient<DashboardViewModel>();
         builder.Services.AddTransient<BrainDumpViewModel>();
@@ -70,6 +77,8 @@ public static class MauiProgram
         builder.Services.AddTransient<MemoryGraphViewModel>();
         builder.Services.AddTransient<AskZistaraViewModel>();
         builder.Services.AddTransient<HabitCoachViewModel>();
+        builder.Services.AddTransient<DiagnosticsViewModel>();
+        builder.Services.AddTransient<LifeWheelViewModel>();
 
         builder.Services.AddTransient<DashboardPage>();
         builder.Services.AddTransient<BrainDumpPage>();
@@ -83,10 +92,15 @@ public static class MauiProgram
         builder.Services.AddTransient<MemoryGraphPage>();
         builder.Services.AddTransient<AskZistaraPage>();
         builder.Services.AddTransient<HabitCoachPage>();
+        builder.Services.AddTransient<DiagnosticsPage>();
+        builder.Services.AddTransient<HelpPage>();
         builder.Services.AddTransient<AboutPage>();
+        builder.Services.AddTransient<LifeWheelPage>();
         builder.Services.AddTransient<AppShell>();
 
-        return builder.Build();
+        var app = builder.Build();
+        AppDiagnostics.Configure(app.Services.GetRequiredService<IDiagnosticLogger>());
+        return app;
     }
 
     private static string ResolveDatabasePath()

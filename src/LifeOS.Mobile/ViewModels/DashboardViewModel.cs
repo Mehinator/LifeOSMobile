@@ -16,7 +16,8 @@ public sealed partial class DashboardViewModel(
     TaskService tasks,
     HabitService habits,
     GoalService goals,
-    LifeBalanceService balance,
+    PerformanceScoreService performance,
+    LifeWheelService wheel,
     DailyLifecycleService lifecycle,
     IClock clock,
     LocalizationService text,
@@ -33,6 +34,10 @@ public sealed partial class DashboardViewModel(
     [ObservableProperty] private string _planSource = string.Empty;
     [ObservableProperty] private string _balanceScore = "--";
     [ObservableProperty] private string _balanceMessage = string.Empty;
+    [ObservableProperty] private string _performanceScore = "--";
+    [ObservableProperty] private string _performanceMessage = string.Empty;
+    [ObservableProperty] private string _wheelLevel = "--";
+    [ObservableProperty] private string _wheelAttention = "--";
     [ObservableProperty] private string _welcomeMessage = string.Empty;
     [ObservableProperty] private string _aiStatusText = string.Empty;
     [ObservableProperty] private string _capacityText = string.Empty;
@@ -68,9 +73,13 @@ public sealed partial class DashboardViewModel(
         CanGeneratePlan = openTasks.Count > 0 || TodayHabits.Count > 0 || ActiveGoals.Count > 0;
         IsEmpty = openTasks.Count == 0 && TodayHabits.Count == 0 && ActiveGoals.Count == 0;
         WelcomeMessage = lifeContext.BuildWelcomeMessage(text.IsPersian);
-        CapacityText = text.IsPersian
-            ? $"ظرفیت امروز: {planningSettings.DailyAvailableMinutes} دقیقه"
-            : $"Today's capacity: {planningSettings.DailyAvailableMinutes} minutes";
+        CapacityText = planningSettings.UseDailyCapacityLimit
+            ? (text.IsPersian
+                ? $"سقف اختیاری برنامه امروز: {planningSettings.DailyAvailableMinutes} دقیقه"
+                : $"Optional daily plan cap: {planningSettings.DailyAvailableMinutes} minutes")
+            : (text.IsPersian
+                ? "برای برنامه امروز سقف زمانی ثابتی فعال نیست."
+                : "No fixed time cap is enabled for today's plan.");
 
         var contextSnapshot = lifeContext.GetSnapshot();
         var checkIn = await lifecycle.GetTodayAsync();
@@ -104,16 +113,34 @@ public sealed partial class DashboardViewModel(
             ApplyPlan(saved.Value.Plan, saved.Value.Items);
         }
 
-        var snapshot = await balance.CalculateAsync();
-        if (snapshot.OverallScore.HasValue)
+        var performanceSnapshot = await performance.CalculateAsync();
+        if (performanceSnapshot.Confidence == ScoreConfidence.Insufficient)
         {
-            BalanceScore = snapshot.OverallScore.Value.ToString("0.0");
-            BalanceMessage = string.Empty;
+            PerformanceScore = "--";
+            PerformanceMessage = text["PerformanceBaselineBuilding"];
         }
         else
         {
+            PerformanceScore = performanceSnapshot.OverallScore.ToString("0.#");
+            PerformanceMessage = text["PerformanceScoreReady"];
+        }
+
+        var wheelSummary = await wheel.GetLatestAsync();
+        if (wheelSummary.Assessments.Count == 0)
+        {
             BalanceScore = "--";
-            BalanceMessage = text["BalanceNeedsData"];
+            WheelLevel = "--";
+            WheelAttention = text["NoAssessmentYet"];
+            BalanceMessage = text["LifeWheelFirstAssessmentHint"];
+        }
+        else
+        {
+            BalanceScore = wheelSummary.BalanceScore.ToString("0.#");
+            WheelLevel = wheelSummary.OverallLevel.ToString("0.#");
+            WheelAttention = wheelSummary.AttentionDomain.HasValue
+                ? DomainTitle(wheelSummary.AttentionDomain.Value)
+                : "--";
+            BalanceMessage = string.Empty;
         }
     });
 
@@ -165,6 +192,18 @@ public sealed partial class DashboardViewModel(
         Replace(PlanItems, items);
         HasPlan = items.Count > 0;
     }
+
+    private string DomainTitle(LifeWheelDomain domain) => domain switch
+    {
+        LifeWheelDomain.HealthEnergy => text["WheelHealthEnergy"],
+        LifeWheelDomain.MentalWellbeing => text["WheelMentalWellbeing"],
+        LifeWheelDomain.Relationships => text["WheelRelationships"],
+        LifeWheelDomain.Career => text["WheelCareer"],
+        LifeWheelDomain.Finance => text["WheelFinance"],
+        LifeWheelDomain.LearningGrowth => text["WheelLearningGrowth"],
+        LifeWheelDomain.Recreation => text["WheelRecreation"],
+        _ => text["WheelMeaningContribution"]
+    };
 
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> source)
     {

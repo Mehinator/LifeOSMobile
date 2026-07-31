@@ -114,7 +114,8 @@ public sealed class PersonalAssistantContextBuilder(
     DailyLifecycleService lifecycle,
     IDailyPlanRepository plans,
     IPlanningSettings planningSettings,
-    LifeContextService context)
+    LifeContextService context,
+    LifeWheelService lifeWheel)
 {
     public async Task<AssistantContext> BuildAsync(CancellationToken ct = default)
     {
@@ -165,14 +166,27 @@ public sealed class PersonalAssistantContextBuilder(
         var today = DateOnly.FromDateTime(snapshot.LocalNow.DateTime);
         var plan = await plans.GetByDateAsync(today, ct);
         var plannedMinutes = plan?.Items.Sum(x => x.PlannedMinutes) ?? 0;
-        var dailyCapacity = Math.Clamp(planningSettings.DailyAvailableMinutes, 15, 720);
+        var hasCapacityLimit = planningSettings.UseDailyCapacityLimit;
+        var dailyCapacity = hasCapacityLimit
+            ? Math.Clamp(planningSettings.DailyAvailableMinutes, 15, 720)
+            : 0;
         var checkIn = await lifecycle.GetTodayAsync(ct);
+        var wheelSummary = await lifeWheel.GetLatestAsync(ct);
+        var wheelItems = wheelSummary.Assessments
+            .Select(x => new AssistantLifeDomain(
+                x.Domain.ToString(),
+                x.Satisfaction,
+                x.Importance,
+                x.Target,
+                x.IsFocus))
+            .ToArray();
 
         return new AssistantContext(
             snapshot.UtcNow,
             snapshot.LocalNow,
             snapshot.TimeZoneId,
             snapshot.DaysSinceLastMeaningfulActivity,
+            hasCapacityLimit,
             dailyCapacity,
             plannedMinutes,
             Math.Max(0, dailyCapacity - plannedMinutes),
@@ -181,6 +195,8 @@ public sealed class PersonalAssistantContextBuilder(
             taskItems,
             goalItems,
             habitItems,
-            memoryItems);
+            memoryItems,
+            wheelItems,
+            Array.Empty<AssistantConversationTurn>());
     }
 }

@@ -108,9 +108,10 @@ public sealed class HabitRepository(LifeOsDatabase database) : IHabitRepository
     {
         var connection = await database.GetConnectionAsync();
         ct.ThrowIfCancellationRequested();
+        var habitIdText = habitId.ToString("D");
         var dateText = date.ToString("yyyy-MM-dd");
         return await connection.Table<HabitCompletionRecord>()
-            .Where(x => x.HabitId == habitId.ToString("D") && x.CompletionDate == dateText)
+            .Where(x => x.HabitId == habitIdText && x.CompletionDate == dateText)
             .CountAsync() > 0;
     }
 
@@ -179,9 +180,11 @@ public sealed class HabitRepository(LifeOsDatabase database) : IHabitRepository
     {
         var connection = await database.GetConnectionAsync();
         ct.ThrowIfCancellationRequested();
+        var habitIdText = activity.HabitId.ToString("D");
+        var activityDateText = activity.ActivityDate.ToString("yyyy-MM-dd");
         var old = await connection.Table<HabitActivityRecord>()
-            .Where(x => x.HabitId == activity.HabitId.ToString("D") &&
-                        x.ActivityDate == activity.ActivityDate.ToString("yyyy-MM-dd"))
+            .Where(x => x.HabitId == habitIdText &&
+                        x.ActivityDate == activityDateText)
             .FirstOrDefaultAsync();
         if (old is not null && old.Id != activity.Id.ToString("D"))
         {
@@ -307,8 +310,9 @@ public sealed class DailyPlanRepository(LifeOsDatabase database) : IDailyPlanRep
     {
         var connection = await database.GetConnectionAsync();
         ct.ThrowIfCancellationRequested();
+        var dateText = date.ToString("yyyy-MM-dd");
         var row = await connection.Table<DailyPlanRecord>()
-            .Where(x => x.PlanDate == date.ToString("yyyy-MM-dd"))
+            .Where(x => x.PlanDate == dateText)
             .FirstOrDefaultAsync();
         if (row is null) return null;
 
@@ -318,6 +322,33 @@ public sealed class DailyPlanRepository(LifeOsDatabase database) : IDailyPlanRep
             .ToListAsync();
         return (row.ToDomain(), items.Select(x => x.ToDomain()).ToArray());
     }
+
+    public async Task<IReadOnlyList<(DailyPlan Plan, IReadOnlyList<DailyPlanItem> Items)>> GetRangeAsync(
+        DateOnly from,
+        DateOnly to,
+        CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var fromText = from.ToString("yyyy-MM-dd");
+        var toText = to.ToString("yyyy-MM-dd");
+        var allPlanRows = await connection.Table<DailyPlanRecord>()
+            .OrderBy(x => x.PlanDate)
+            .ToListAsync();
+        var planRows = allPlanRows
+            .Where(x => string.CompareOrdinal(x.PlanDate, fromText) >= 0 && string.CompareOrdinal(x.PlanDate, toText) <= 0)
+            .ToArray();
+        var result = new List<(DailyPlan Plan, IReadOnlyList<DailyPlanItem> Items)>();
+        foreach (var planRow in planRows)
+        {
+            var itemRows = await connection.Table<DailyPlanItemRecord>()
+                .Where(x => x.DailyPlanId == planRow.Id)
+                .OrderBy(x => x.Rank)
+                .ToListAsync();
+            result.Add((planRow.ToDomain(), itemRows.Select(x => x.ToDomain()).ToArray()));
+        }
+        return result;
+    }
 }
 
 public sealed class WeeklyReviewRepository(LifeOsDatabase database) : IWeeklyReviewRepository
@@ -326,8 +357,9 @@ public sealed class WeeklyReviewRepository(LifeOsDatabase database) : IWeeklyRev
     {
         var connection = await database.GetConnectionAsync();
         ct.ThrowIfCancellationRequested();
+        var weekStartDateText = review.WeekStartDate.ToString("yyyy-MM-dd");
         var old = await connection.Table<WeeklyReviewRecord>()
-            .Where(x => x.WeekStartDate == review.WeekStartDate.ToString("yyyy-MM-dd"))
+            .Where(x => x.WeekStartDate == weekStartDateText)
             .FirstOrDefaultAsync();
         if (old is not null) await connection.DeleteAsync(old);
         await connection.InsertAsync(review.ToRecord());
@@ -351,8 +383,9 @@ public sealed class LifeBalanceRepository(LifeOsDatabase database) : ILifeBalanc
     {
         var connection = await database.GetConnectionAsync();
         ct.ThrowIfCancellationRequested();
+        var snapshotDateText = snapshot.SnapshotDate.ToString("yyyy-MM-dd");
         var old = await connection.Table<LifeBalanceRecord>()
-            .Where(x => x.SnapshotDate == snapshot.SnapshotDate.ToString("yyyy-MM-dd"))
+            .Where(x => x.SnapshotDate == snapshotDateText)
             .FirstOrDefaultAsync();
         if (old is not null) await connection.DeleteAsync(old);
         await connection.InsertAsync(snapshot.ToRecord());
@@ -436,8 +469,9 @@ public sealed class CoachRepository(LifeOsDatabase database) : ICoachRepository
     {
         var connection = await database.GetConnectionAsync();
         ct.ThrowIfCancellationRequested();
+        var habitIdText = habitId.ToString("D");
         var row = await connection.Table<HabitCoachProgramRecord>()
-            .Where(x => x.HabitId == habitId.ToString("D") && x.DeletedAtUtcMs == null)
+            .Where(x => x.HabitId == habitIdText && x.DeletedAtUtcMs == null)
             .FirstOrDefaultAsync();
         return row?.ToDomain();
     }
@@ -453,9 +487,11 @@ public sealed class CoachRepository(LifeOsDatabase database) : ICoachRepository
     {
         var connection = await database.GetConnectionAsync();
         ct.ThrowIfCancellationRequested();
+        var programIdText = programId.ToString("D");
+        var scheduledDateText = date.ToString("yyyy-MM-dd");
         var row = await connection.Table<CoachMissionRecord>()
-            .Where(x => x.ProgramId == programId.ToString("D") &&
-                        x.ScheduledDate == date.ToString("yyyy-MM-dd") &&
+            .Where(x => x.ProgramId == programIdText &&
+                        x.ScheduledDate == scheduledDateText &&
                         x.DeletedAtUtcMs == null)
             .FirstOrDefaultAsync();
         return row?.ToDomain();
@@ -496,10 +532,124 @@ public sealed class DailyCheckInRepository(LifeOsDatabase database) : IDailyChec
         return row?.ToDomain();
     }
 
+    public async Task<IReadOnlyList<DailyCheckIn>> GetRangeAsync(DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var fromText = from.ToString("yyyy-MM-dd");
+        var toText = to.ToString("yyyy-MM-dd");
+        var allRows = await connection.Table<DailyCheckInRecord>()
+            .Where(x => x.DeletedAtUtcMs == null)
+            .OrderBy(x => x.Date)
+            .ToListAsync();
+        return allRows
+            .Where(x => string.CompareOrdinal(x.Date, fromText) >= 0 && string.CompareOrdinal(x.Date, toText) <= 0)
+            .Select(x => x.ToDomain())
+            .ToArray();
+    }
+
     public async Task UpsertAsync(DailyCheckIn checkIn, CancellationToken ct)
     {
         var connection = await database.GetConnectionAsync();
         ct.ThrowIfCancellationRequested();
         await connection.InsertOrReplaceAsync(checkIn.ToRecord());
+    }
+}
+
+public sealed class UserProfileRepository(LifeOsDatabase database) : IUserProfileRepository
+{
+    public async Task<LocalUserProfile?> GetAsync(CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var row = await connection.Table<LocalUserProfileRecord>()
+            .Where(x => x.DeletedAtUtcMs == null)
+            .OrderByDescending(x => x.UpdatedAtUtcMs)
+            .FirstOrDefaultAsync();
+        return row?.ToDomain();
+    }
+
+    public async Task UpsertAsync(LocalUserProfile profile, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        await connection.InsertOrReplaceAsync(profile.ToRecord());
+    }
+}
+
+public sealed class LifeWheelRepository(LifeOsDatabase database) : ILifeWheelRepository
+{
+    public async Task<IReadOnlyList<LifeWheelAssessment>> GetLatestAsync(CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var latestRow = await connection.Table<LifeWheelAssessmentRecord>()
+            .Where(x => x.DeletedAtUtcMs == null)
+            .OrderByDescending(x => x.AssessmentDate)
+            .FirstOrDefaultAsync();
+        var latestDate = latestRow?.AssessmentDate ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(latestDate))
+        {
+            return Array.Empty<LifeWheelAssessment>();
+        }
+        var rows = await connection.Table<LifeWheelAssessmentRecord>()
+            .Where(x => x.AssessmentDate == latestDate && x.DeletedAtUtcMs == null)
+            .OrderBy(x => x.Domain)
+            .ToListAsync();
+        return rows.Select(x => x.ToDomain()).ToArray();
+    }
+
+    public async Task<IReadOnlyList<LifeWheelAssessment>> GetHistoryAsync(int assessmentCount, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var rows = await connection.Table<LifeWheelAssessmentRecord>()
+            .Where(x => x.DeletedAtUtcMs == null)
+            .OrderByDescending(x => x.AssessmentDate)
+            .ToListAsync();
+        var dates = rows.Select(x => x.AssessmentDate).Distinct().Take(Math.Clamp(assessmentCount, 1, 24)).ToHashSet();
+        return rows.Where(x => dates.Contains(x.AssessmentDate)).Select(x => x.ToDomain()).ToArray();
+    }
+
+    public async Task ReplaceAsync(DateOnly date, IReadOnlyList<LifeWheelAssessment> assessments, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var dateText = date.ToString("yyyy-MM-dd");
+        await connection.ExecuteAsync("DELETE FROM LifeWheelAssessments WHERE AssessmentDate = ?", dateText);
+        foreach (var assessment in assessments)
+        {
+            ct.ThrowIfCancellationRequested();
+            await connection.InsertAsync(assessment.ToRecord());
+        }
+    }
+}
+
+public sealed class PerformanceSnapshotRepository(LifeOsDatabase database) : IPerformanceSnapshotRepository
+{
+    public async Task<PerformanceSnapshot?> GetLatestAsync(CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var row = await connection.Table<PerformanceSnapshotRecord>()
+            .Where(x => x.DeletedAtUtcMs == null)
+            .OrderByDescending(x => x.SnapshotDate)
+            .FirstOrDefaultAsync();
+        return row?.ToDomain();
+    }
+
+    public async Task UpsertAsync(PerformanceSnapshot snapshot, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var dateText = snapshot.SnapshotDate.ToString("yyyy-MM-dd");
+        var old = await connection.Table<PerformanceSnapshotRecord>()
+            .Where(x => x.SnapshotDate == dateText)
+            .FirstOrDefaultAsync();
+        if (old is not null)
+        {
+            await connection.DeleteAsync(old);
+        }
+        await connection.InsertAsync(snapshot.ToRecord());
     }
 }

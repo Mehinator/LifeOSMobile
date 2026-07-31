@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.3.3 - Life Wheel, performance scoring, memory and task workflow
+
+- Added a first-run Life Wheel assessment across eight life domains with current, importance, target, and focus values.
+- Added a radar-style Life Wheel visualization, history-ready persistence, overall level, balance score, and attention-domain calculation.
+- Added a fixed-ideal performance score with task, habit, goal, planning, and reflection components plus evidence confidence.
+- Replaced the unstable dashboard life-balance number with the Life Wheel and evidence-gated performance score.
+- Added direct explicit-memory saving from chat commands and a save-to-memory action on user messages.
+- Reworked Tasks for quick checkbox completion, title-click editing, responsive desktop/mobile layout, and reliable scrolling.
+- Added local user-profile persistence. Only Personal user is enabled; Coach publisher and Organization user remain future account types.
+- Added local database path, table counts, and backup creation to Diagnostics.
+- Made weekly-review AI parsing accept either text or arrays and excluded habits without resolved evidence from the consistency average.
+- Updated SQLite schema to version 7.
+
+## 0.3.2 - Conversation, Memory, Reports and Help
+- Keep recent Ask Zistara conversation turns in AI context.
+- Disable the fixed 90-minute planning cap by default; users may opt in later.
+- Rebuild Memory and Life Graph empty states and workflows.
+- Explain report data requirements and show generation progress.
+- Add a complete in-app Help & Guide section.
+
+## 0.3.1 - Stabilization, diagnostics, and responsive UI
+
+- Fixed SQLite query translation failures caused by calling `ToString(...)` inside sqlite-net expression trees.
+- Added opt-in diagnostic logging with JSONL rotation, retention, redaction, copyable reports, and a diagnostics page.
+- Added application, navigation, ViewModel command, AI provider, fallback, and SecureStorage diagnostic events.
+- Split provider secrets by provider and migrated the legacy shared secret safely.
+- Fixed API-key removal verification and stopped re-displaying stored secrets in the UI.
+- Added human-readable AI provider errors instead of rendering raw HTML responses.
+- Reworked AI Provider Center with explicit key state, connection state, responsive actions, and clearer form labels.
+- Reworked Ask Zistara into a responsive chat layout with message bubbles, a fixed composer, progress feedback, and memory proposal actions.
+- Changed the Windows navigation drawer from permanently locked to an on-demand flyout to prevent content clipping.
+- Updated the application display version to 0.3.1.
+
 ## 0.3.0 - Zistara Alpha 1: Context & Coach Foundation
 
 - Renamed the user-facing product to **Zistara** and added creator attribution for **Mehran Farashahi / مهران فراشاهی**.

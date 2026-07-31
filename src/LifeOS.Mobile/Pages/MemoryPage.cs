@@ -17,21 +17,19 @@ public sealed class MemoryPage : ContentPage
 
         var title = Ui.Entry(text["MemoryTitle"], nameof(MemoryViewModel.Title));
         var original = Ui.Editor(text["MemoryOriginalText"], nameof(MemoryViewModel.OriginalText));
+        original.MinimumHeightRequest = 100;
         var summary = Ui.Editor(text["MemorySummary"], nameof(MemoryViewModel.Summary));
+        summary.MinimumHeightRequest = 72;
+
         var kind = Ui.Picker(text["MemoryKind"], Ui.MemoryKinds(text), nameof(MemoryViewModel.SelectedKindIndex));
         var scope = Ui.Picker(text["MemoryScope"], Ui.MemoryScopes(text), nameof(MemoryViewModel.SelectedScopeIndex));
         var sensitivity = Ui.Picker(text["Sensitivity"], Ui.SensitivityLevels(text), nameof(MemoryViewModel.SelectedSensitivityIndex));
 
-        var importance = new Entry
-        {
-            Keyboard = Keyboard.Numeric,
-            WidthRequest = 90,
-            HorizontalTextAlignment = TextAlignment.Center
-        };
-        importance.SetDynamicResource(Entry.TextColorProperty, "TextPrimary");
-        importance.SetBinding(Entry.TextProperty, nameof(MemoryViewModel.Importance), BindingMode.TwoWay);
-        var importanceText = Ui.Secondary(string.Empty);
-        importanceText.SetBinding(Label.TextProperty,
+        var importance = new Slider { Minimum = 1, Maximum = 5 };
+        importance.SetBinding(Slider.ValueProperty, nameof(MemoryViewModel.Importance), BindingMode.TwoWay);
+        var importanceText = Ui.Secondary(string.Empty, 12);
+        importanceText.SetBinding(
+            Label.TextProperty,
             new Binding(nameof(MemoryViewModel.Importance), stringFormat: $"{text["Importance"]}: {{0}}"));
 
         var useOccurred = new Switch();
@@ -58,13 +56,23 @@ public sealed class MemoryPage : ContentPage
 
         var save = Ui.Primary(text["SaveMemory"]);
         save.Command = vm.SaveCommand;
+        save.SetBinding(IsEnabledProperty, new Binding(nameof(MemoryViewModel.IsBusy), converter: new InverseBoolConverter()));
 
-        var editor = Ui.Card(new VerticalStackLayout
+        var openGraph = Ui.Outline(text["OpenLifeGraph"]);
+        openGraph.Clicked += (_, _) => Navigate(AppRoutes.LifeGraph);
+        var openHelp = Ui.Small(text["HowMemoryWorks"]);
+        openHelp.Clicked += (_, _) => Navigate(AppRoutes.Help);
+
+        var status = Ui.Secondary(string.Empty, 12);
+        status.SetBinding(Label.TextProperty, nameof(MemoryViewModel.StatusMessage));
+        status.SetBinding(IsVisibleProperty, new Binding(nameof(MemoryViewModel.StatusMessage), converter: new NonEmptyStringConverter()));
+
+        var form = Ui.Card(new VerticalStackLayout
         {
-            Spacing = 10,
+            Spacing = 11,
             Children =
             {
-                Ui.Label(text["MemoryInbox"], 20, true),
+                Ui.Label(text["AddMemory"], 20, true),
                 Ui.Secondary(text["MemoryTrustNote"], 12),
                 title,
                 original,
@@ -72,7 +80,8 @@ public sealed class MemoryPage : ContentPage
                 kind,
                 scope,
                 sensitivity,
-                new HorizontalStackLayout { Spacing = 10, Children = { importanceText, importance } },
+                importanceText,
+                importance,
                 Ui.SettingRow(text["OccurredDate"], useOccurred),
                 occurredDate,
                 Ui.SettingRow(text["Expires"], useExpiry),
@@ -80,96 +89,97 @@ public sealed class MemoryPage : ContentPage
                 related,
                 relation,
                 save,
+                status,
                 Ui.ErrorLabel()
             }
         });
 
-        var list = new CollectionView
-        {
-            ItemsSource = vm.Items,
-            SelectionMode = SelectionMode.None,
-            ItemTemplate = new DataTemplate(() =>
-            {
-                var nodeTitle = Ui.Label(string.Empty, 16, true);
-                nodeTitle.SetBinding(Label.TextProperty, nameof(MemoryNode.Title));
-                var nodeSummary = Ui.Secondary(string.Empty, 13);
-                nodeSummary.SetBinding(Label.TextProperty, nameof(MemoryNode.Summary));
-                var status = Ui.Secondary(string.Empty, 11);
-                status.SetBinding(Label.TextProperty,
-                    new Binding(nameof(MemoryNode.FactStatus), converter: new EnumTextConverter(text)));
-                var confirm = Ui.Small(text["Confirm"]);
-                confirm.Command = vm.ConfirmCommand;
-                confirm.SetBinding(Button.CommandParameterProperty, ".");
-                confirm.SetBinding(IsVisibleProperty,
-                    new Binding(nameof(MemoryNode.IsUserConfirmed), converter: new InverseBoolConverter()));
-                var delete = Ui.Small(text["Delete"]);
-                delete.Command = vm.DeleteCommand;
-                delete.SetBinding(Button.CommandParameterProperty, ".");
-                delete.TextColor = Color.FromArgb("#D63031");
+        var memoryList = new VerticalStackLayout { Spacing = 8 };
+        BindableLayout.SetItemsSource(memoryList, vm.Items);
+        BindableLayout.SetItemTemplate(memoryList, new DataTemplate(() => CreateMemoryCard(vm, text)));
 
-                return Ui.Card(new VerticalStackLayout
+        var empty = Ui.EmptyState(text["NoMemoriesYet"], text["NoMemoriesHint"]);
+        empty.SetBinding(IsVisibleProperty, new Binding(nameof(MemoryViewModel.HasItems), converter: new InverseBoolConverter()));
+
+        var actions = new Grid
+        {
+            ColumnSpacing = 10,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Auto }
+            }
+        };
+        actions.Add(openGraph, 0, 0);
+        actions.Add(openHelp, 1, 0);
+
+        Content = new ScrollView
+        {
+            Content = new VerticalStackLayout
+            {
+                Padding = new Thickness(18, 12, 18, 30),
+                Spacing = 14,
+                MaximumWidthRequest = 980,
+                HorizontalOptions = LayoutOptions.Center,
+                Children =
                 {
-                    Spacing = 6,
-                    Children =
-                    {
-                        nodeTitle,
-                        nodeSummary,
-                        status,
-                        new HorizontalStackLayout { Spacing = 7, Children = { confirm, delete } }
-                    }
-                });
-            })
-        };
-
-        var editorScroll = new ScrollView { Content = editor };
-        var layout = new Grid
-        {
-            Padding = 18,
-            ColumnSpacing = 14,
-            RowSpacing = 12,
-            ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Star } },
-            RowDefinitions =
-            {
-                new RowDefinition { Height = GridLength.Auto },
-                new RowDefinition { Height = GridLength.Star }
+                    actions,
+                    form,
+                    Ui.Label(text["SavedMemories"], 20, true),
+                    empty,
+                    memoryList
+                }
             }
         };
-        layout.Add(editorScroll, 0, 0);
-        layout.Add(list, 0, 1);
-        layout.SizeChanged += (_, _) =>
-        {
-            var wide = layout.Width >= 900;
-            layout.ColumnDefinitions.Clear();
-            layout.RowDefinitions.Clear();
-            if (wide)
-            {
-                layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(420) });
-                layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Star });
-                layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Star });
-                Grid.SetColumn(editorScroll, 0);
-                Grid.SetRow(editorScroll, 0);
-                Grid.SetColumn(list, 1);
-                Grid.SetRow(list, 0);
-                editorScroll.MaximumHeightRequest = -1;
-            }
-            else
-            {
-                layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Star });
-                layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Star });
-                Grid.SetColumn(editorScroll, 0);
-                Grid.SetRow(editorScroll, 0);
-                Grid.SetColumn(list, 0);
-                Grid.SetRow(list, 1);
-                editorScroll.MaximumHeightRequest = 520;
-            }
-        };
-        Content = layout;
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
         await _vm.LoadCommand.ExecuteAsync(null);
+    }
+
+    private static Border CreateMemoryCard(MemoryViewModel vm, LocalizationService text)
+    {
+        var title = Ui.Label(string.Empty, 16, true);
+        title.SetBinding(Label.TextProperty, nameof(MemoryNode.Title));
+        var summary = Ui.Secondary(string.Empty, 13);
+        summary.SetBinding(Label.TextProperty, nameof(MemoryNode.Summary));
+        var status = Ui.Secondary(string.Empty, 11);
+        status.SetBinding(
+            Label.TextProperty,
+            new Binding(nameof(MemoryNode.FactStatus), converter: new EnumTextConverter(text)));
+
+        var confirm = Ui.Small(text["Confirm"]);
+        confirm.Command = vm.ConfirmCommand;
+        confirm.SetBinding(Button.CommandParameterProperty, ".");
+        confirm.SetBinding(
+            IsVisibleProperty,
+            new Binding(nameof(MemoryNode.IsUserConfirmed), converter: new InverseBoolConverter()));
+
+        var delete = Ui.Small(text["Delete"]);
+        delete.Command = vm.DeleteCommand;
+        delete.SetBinding(Button.CommandParameterProperty, ".");
+        delete.TextColor = Color.FromArgb("#D63031");
+
+        return Ui.Card(new VerticalStackLayout
+        {
+            Spacing = 7,
+            Children =
+            {
+                title,
+                summary,
+                status,
+                new HorizontalStackLayout { Spacing = 8, Children = { confirm, delete } }
+            }
+        });
+    }
+
+    private static void Navigate(string route)
+    {
+        if (Shell.Current is AppShell shell)
+        {
+            shell.NavigateTo(route);
+        }
     }
 }

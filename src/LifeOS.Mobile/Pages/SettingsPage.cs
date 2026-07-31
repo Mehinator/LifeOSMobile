@@ -5,8 +5,11 @@ namespace LifeOS.Mobile.Pages;
 
 public sealed class SettingsPage : ContentPage
 {
+    private readonly SettingsViewModel _vm;
+
     public SettingsPage(SettingsViewModel vm, LocalizationService text)
     {
+        _vm = vm;
         BindingContext = vm;
         Title = text["Settings"];
         Ui.StylePage(this, text);
@@ -20,6 +23,14 @@ public sealed class SettingsPage : ContentPage
         dark.SetBinding(Switch.IsToggledProperty, nameof(SettingsViewModel.DarkTheme), BindingMode.TwoWay);
         var consent = new Switch();
         consent.SetBinding(Switch.IsToggledProperty, nameof(SettingsViewModel.AiConsent), BindingMode.TwoWay);
+        var diagnosticLogging = new Switch();
+        diagnosticLogging.SetBinding(
+            Switch.IsToggledProperty,
+            nameof(SettingsViewModel.DiagnosticLoggingEnabled),
+            BindingMode.TwoWay);
+
+        var useCapacityLimit = new Switch();
+        useCapacityLimit.SetBinding(Switch.IsToggledProperty, nameof(SettingsViewModel.UseDailyCapacityLimit), BindingMode.TwoWay);
 
         var capacity = new Entry
         {
@@ -29,6 +40,7 @@ public sealed class SettingsPage : ContentPage
         };
         capacity.SetDynamicResource(Entry.TextColorProperty, "TextPrimary");
         capacity.SetBinding(Entry.TextProperty, nameof(SettingsViewModel.DailyAvailableMinutes), BindingMode.TwoWay);
+        capacity.SetBinding(IsVisibleProperty, nameof(SettingsViewModel.UseDailyCapacityLimit));
 
         var useDeviceTimeZone = new Switch();
         useDeviceTimeZone.SetBinding(
@@ -48,8 +60,22 @@ public sealed class SettingsPage : ContentPage
             IsEnabledProperty,
             new Binding(nameof(SettingsViewModel.UseDeviceTimeZone), converter: new InverseBoolConverter()));
 
+        var profileName = Ui.Entry(text["DisplayName"], nameof(SettingsViewModel.DisplayName));
+        var accountType = Ui.Secondary(string.Empty, 12);
+        accountType.SetBinding(Label.TextProperty, nameof(SettingsViewModel.AccountTypeLabel));
+        var saveProfile = Ui.Primary(text["SaveProfile"]);
+        saveProfile.Command = vm.SaveProfileCommand;
+        var profileStatus = Ui.Secondary(string.Empty, 12);
+        profileStatus.SetBinding(Label.TextProperty, nameof(SettingsViewModel.ProfileStatus));
+
         var aiCenter = Ui.Outline(text["AiProviderCenter"]);
         aiCenter.Clicked += (_, _) => Navigate(AppRoutes.AiProviders);
+        var lifeWheel = Ui.Outline(text["EditLifeWheel"]);
+        lifeWheel.Clicked += (_, _) => Navigate(AppRoutes.LifeWheel);
+        var diagnostics = Ui.Outline(text["ViewDiagnostics"]);
+        diagnostics.Clicked += (_, _) => Navigate(AppRoutes.Diagnostics);
+        var help = Ui.Outline(text["HelpAndGuide"]);
+        help.Clicked += (_, _) => Navigate(AppRoutes.Help);
         var about = Ui.Outline(text["About"]);
         about.Clicked += (_, _) => Navigate(AppRoutes.About);
 
@@ -57,13 +83,25 @@ public sealed class SettingsPage : ContentPage
         {
             Content = new VerticalStackLayout
             {
-                Padding = 18,
+                Padding = new Thickness(20, 16, 20, 30),
                 Spacing = 14,
-                MaximumWidthRequest = 850,
+                MaximumWidthRequest = 900,
                 HorizontalOptions = LayoutOptions.Center,
                 Children =
                 {
-                    Ui.Label(text["Settings"], 28, true),
+                    Ui.Card(new VerticalStackLayout
+                    {
+                        Spacing = 10,
+                        Children =
+                        {
+                            Ui.Label(text["UserProfile"], 18, true),
+                            profileName,
+                            Ui.SettingRow(text["AccountType"], accountType),
+                            Ui.Secondary(text["PersonalAccountOnlyNote"], 11),
+                            saveProfile,
+                            profileStatus
+                        }
+                    }),
                     Ui.Card(new VerticalStackLayout
                     {
                         Spacing = 12,
@@ -74,7 +112,16 @@ public sealed class SettingsPage : ContentPage
                         }
                     }),
                     Ui.Card(Ui.SettingRow(text["DarkTheme"], dark)),
-                    Ui.Card(Ui.SettingRow(text["DailyCapacity"], capacity)),
+                    Ui.Card(new VerticalStackLayout
+                    {
+                        Spacing = 8,
+                        Children =
+                        {
+                            Ui.SettingRow(text["UseDailyCapacityLimit"], useCapacityLimit),
+                            capacity,
+                            Ui.Secondary(text["DailyCapacityOptionalNote"], 12)
+                        }
+                    }),
                     Ui.Card(new VerticalStackLayout
                     {
                         Spacing = 9,
@@ -95,10 +142,28 @@ public sealed class SettingsPage : ContentPage
                             aiCenter
                         }
                     }),
+                    Ui.Card(new VerticalStackLayout
+                    {
+                        Spacing = 8,
+                        Children =
+                        {
+                            Ui.SettingRow(text["EnableDiagnostics"], diagnosticLogging),
+                            Ui.Secondary(text["DiagnosticsPrivacyNotice"], 12),
+                            diagnostics
+                        }
+                    }),
+                    lifeWheel,
+                    help,
                     about
                 }
             }
         };
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        await _vm.LoadCommand.ExecuteAsync(null);
     }
 
     private static void Navigate(string route)

@@ -22,12 +22,23 @@ public sealed record AiProviderConfiguration(
     string ApiKey,
     bool IsEnabled)
 {
-    public bool HasRequiredSecret => Kind is AiProviderKind.Local or AiProviderKind.Ollama || !string.IsNullOrWhiteSpace(ApiKey);
-    public bool IsConfigured => IsEnabled && !string.IsNullOrWhiteSpace(Model) &&
-        (Kind == AiProviderKind.Gemini || !string.IsNullOrWhiteSpace(BaseUrl)) && HasRequiredSecret;
+    public bool HasRequiredSecret =>
+        Kind is AiProviderKind.Local or AiProviderKind.Ollama ||
+        !string.IsNullOrWhiteSpace(ApiKey);
+
+    public bool IsConfigured =>
+        IsEnabled &&
+        !string.IsNullOrWhiteSpace(Model) &&
+        (Kind == AiProviderKind.Gemini || !string.IsNullOrWhiteSpace(BaseUrl)) &&
+        HasRequiredSecret;
 }
 
-public sealed record AiConnectionTestResult(bool Success, string Message, string ProviderName, string Model);
+public sealed record AiConnectionTestResult(
+    bool Success,
+    string Message,
+    string ProviderName,
+    string Model,
+    string FailureCode = "");
 
 public sealed record AiRuntimeSnapshot(
     string ProviderName,
@@ -39,9 +50,17 @@ public sealed record AiRuntimeSnapshot(
 
 public interface IAiProviderStore
 {
-    Task<AiProviderConfiguration> LoadAsync(CancellationToken ct = default);
-    Task SaveAsync(AiProviderConfiguration configuration, CancellationToken ct = default);
-    Task RemoveSecretAsync(CancellationToken ct = default);
+    Task<AiProviderConfiguration> LoadAsync(
+        AiProviderKind? kind = null,
+        CancellationToken ct = default);
+
+    Task SaveAsync(
+        AiProviderConfiguration configuration,
+        CancellationToken ct = default);
+
+    Task RemoveSecretAsync(
+        AiProviderKind kind,
+        CancellationToken ct = default);
 }
 
 public interface IAiRuntimeStatus
@@ -50,91 +69,298 @@ public interface IAiRuntimeStatus
     event EventHandler? Changed;
 }
 
-public sealed class AiProviderStore : IAiProviderStore
+public sealed class AiProviderStore(IDiagnosticLogger diagnostics) : IAiProviderStore
 {
-    private const string MetadataKey = "ai.provider.metadata.v1";
-    private const string SecretKey = "zistara.ai.provider.secret";
+    private const string SelectedProviderKey = "ai.provider.selected.v2";
+    private const string LegacyMetadataKey = "ai.provider.metadata.v1";
+    private const string LegacySecretKey = "zistara.ai.provider.secret";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public async Task<AiProviderConfiguration> LoadAsync(CancellationToken ct = default)
+    public async Task<AiProviderConfiguration> LoadAsync(
+        AiProviderKind? kind = null,
+        CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        var metadataJson = Preferences.Default.Get(MetadataKey, string.Empty);
-        AiProviderConfiguration metadata;
-        try
-        {
-            metadata = string.IsNullOrWhiteSpace(metadataJson)
-                ? Default(AiProviderKind.Local)
-                : JsonSerializer.Deserialize<AiProviderMetadata>(metadataJson, JsonOptions) is { } saved
-                    ? new AiProviderConfiguration(saved.Kind, saved.DisplayName, saved.BaseUrl, saved.Model, string.Empty, saved.IsEnabled)
-                    : Default(AiProviderKind.Local);
-        }
-        catch (JsonException)
-        {
-            metadata = Default(AiProviderKind.Local);
-        }
+        var selectedKind = kind ?? ReadSelectedKind();
+        var metadata = ReadMetadata(selectedKind);
+        var secret = await ReadSecretAsync(selectedKind, ct);
 
-        string secret;
-        try
-        {
-            secret = await SecureStorage.Default.GetAsync(SecretKey) ?? string.Empty;
-        }
-        catch (Exception)
-        {
-            secret = string.Empty;
-        }
+        await diagnostics.LogAsync(
+            DiagnosticLevel.Trace,
+            "SecureStorage",
+            "ProviderConfigurationLoaded",
+            properties: new Dictionary<string, object?>
+            {
+                ["provider"] = selectedKind,
+                ["secretFound"] = !string.IsNullOrWhiteSpace(secret),
+                ["enabled"] = metadata.IsEnabled
+            },
+            ct: ct);
 
         return metadata with { ApiKey = secret };
     }
 
-    public async Task SaveAsync(AiProviderConfiguration configuration, CancellationToken ct = default)
+    public async Task SaveAsync(
+        AiProviderConfiguration configuration,
+        CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         var normalized = Normalize(configuration);
-        var metadata = new AiProviderMetadata(
-            normalized.Kind,
-            normalized.DisplayName,
-            normalized.BaseUrl,
-            normalized.Model,
-            normalized.IsEnabled);
-        Preferences.Default.Set(MetadataKey, JsonSerializer.Serialize(metadata, JsonOptions));
+        Preferences.Default.Set(SelectedProviderKey, (int)normalized.Kind);
+        Preferences.Default.Set(
+            MetadataKey(normalized.Kind),
+            JsonSerializer.Serialize(
+                new AiProviderMetadata(
+                    normalized.Kind,
+                    normalized.DisplayName,
+                    normalized.BaseUrl,
+                    normalized.Model,
+                    normalized.IsEnabled),
+                JsonOptions));
 
-        if (string.IsNullOrWhiteSpace(normalized.ApiKey))
+        var secretUpdated = false;
+        if (!string.IsNullOrWhiteSpace(normalized.ApiKey))
         {
-            SecureStorage.Default.Remove(SecretKey);
+            await SecureStorage.Default.SetAsync(SecretKey(normalized.Kind), normalized.ApiKey.Trim());
+            secretUpdated = true;
         }
-        else
-        {
-            await SecureStorage.Default.SetAsync(SecretKey, normalized.ApiKey.Trim());
-        }
+
+        await diagnostics.LogAsync(
+            DiagnosticLevel.Information,
+            "SecureStorage",
+            "ProviderConfigurationSaved",
+            properties: new Dictionary<string, object?>
+            {
+                ["provider"] = normalized.Kind,
+                ["secretUpdated"] = secretUpdated,
+                ["enabled"] = normalized.IsEnabled,
+                ["model"] = normalized.Model
+            },
+            ct: ct);
     }
 
-    public Task RemoveSecretAsync(CancellationToken ct = default)
+    public async Task RemoveSecretAsync(
+        AiProviderKind kind,
+        CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        SecureStorage.Default.Remove(SecretKey);
-        return Task.CompletedTask;
+        var key = SecretKey(kind);
+        var removeResult = SecureStorage.Default.Remove(key);
+
+        // Also remove the v0.3 shared key when it belongs to the selected provider.
+        var legacy = ReadLegacyMetadata();
+        if (legacy?.Kind == kind)
+        {
+            SecureStorage.Default.Remove(LegacySecretKey);
+        }
+
+        var remaining = await SecureStorage.Default.GetAsync(key);
+        if (!string.IsNullOrWhiteSpace(remaining))
+        {
+            await diagnostics.LogAsync(
+                DiagnosticLevel.Error,
+                "SecureStorage",
+                "ProviderSecretRemoveFailed",
+                properties: new Dictionary<string, object?>
+                {
+                    ["provider"] = kind,
+                    ["removeReturned"] = removeResult,
+                    ["secretStillPresent"] = true
+                },
+                ct: ct);
+            throw new InvalidOperationException("The API key is still present in secure storage.");
+        }
+
+        await diagnostics.LogAsync(
+            DiagnosticLevel.Information,
+            "SecureStorage",
+            "ProviderSecretRemoved",
+            properties: new Dictionary<string, object?>
+            {
+                ["provider"] = kind,
+                ["removeReturned"] = removeResult,
+                ["secretStillPresent"] = false
+            },
+            ct: ct);
     }
 
     public static AiProviderConfiguration Default(AiProviderKind kind) => kind switch
     {
-        AiProviderKind.Gemini => new(kind, "Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-3.6-flash", string.Empty, true),
-        AiProviderKind.OpenAI => new(kind, "OpenAI", "https://api.openai.com/v1", string.Empty, string.Empty, true),
-        AiProviderKind.OpenRouter => new(kind, "OpenRouter", "https://openrouter.ai/api/v1", string.Empty, string.Empty, true),
-        AiProviderKind.Cloudflare => new(kind, "Cloudflare Workers AI", string.Empty, "@cf/meta/llama-3.1-8b-instruct", string.Empty, true),
-        AiProviderKind.Ollama => new(kind, "Ollama", "http://localhost:11434/v1", "llama3.2", string.Empty, true),
-        AiProviderKind.CustomOpenAiCompatible => new(kind, "Custom OpenAI-compatible", string.Empty, string.Empty, string.Empty, true),
-        _ => new(AiProviderKind.Local, "Local rules", string.Empty, "local", string.Empty, true)
+        AiProviderKind.Gemini => new(
+            kind,
+            "Gemini",
+            "https://generativelanguage.googleapis.com/v1beta",
+            "gemini-3.6-flash",
+            string.Empty,
+            true),
+        AiProviderKind.OpenAI => new(
+            kind,
+            "OpenAI",
+            "https://api.openai.com/v1",
+            string.Empty,
+            string.Empty,
+            true),
+        AiProviderKind.OpenRouter => new(
+            kind,
+            "OpenRouter",
+            "https://openrouter.ai/api/v1",
+            string.Empty,
+            string.Empty,
+            true),
+        AiProviderKind.Cloudflare => new(
+            kind,
+            "Cloudflare Workers AI",
+            string.Empty,
+            "@cf/meta/llama-3.1-8b-instruct",
+            string.Empty,
+            true),
+        AiProviderKind.Ollama => new(
+            kind,
+            "Ollama",
+            "http://localhost:11434/v1",
+            "llama3.2",
+            string.Empty,
+            true),
+        AiProviderKind.CustomOpenAiCompatible => new(
+            kind,
+            "Custom OpenAI-compatible",
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            true),
+        _ => new(
+            AiProviderKind.Local,
+            "Local rules",
+            string.Empty,
+            "local",
+            string.Empty,
+            true)
     };
+
+    private AiProviderKind ReadSelectedKind()
+    {
+        if (Preferences.Default.ContainsKey(SelectedProviderKey))
+        {
+            return (AiProviderKind)Math.Clamp(
+                Preferences.Default.Get(SelectedProviderKey, 0),
+                0,
+                6);
+        }
+
+        return ReadLegacyMetadata()?.Kind ?? AiProviderKind.Local;
+    }
+
+    private AiProviderConfiguration ReadMetadata(AiProviderKind kind)
+    {
+        var json = Preferences.Default.Get(MetadataKey(kind), string.Empty);
+        if (TryReadMetadata(json) is { } metadata)
+        {
+            return ToConfiguration(metadata);
+        }
+
+        var legacy = ReadLegacyMetadata();
+        if (legacy?.Kind == kind)
+        {
+            var migrated = ToConfiguration(legacy);
+            Preferences.Default.Set(
+                MetadataKey(kind),
+                JsonSerializer.Serialize(legacy, JsonOptions));
+            Preferences.Default.Set(SelectedProviderKey, (int)kind);
+            return migrated;
+        }
+
+        return Default(kind);
+    }
+
+    private async Task<string> ReadSecretAsync(AiProviderKind kind, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            var secret = await SecureStorage.Default.GetAsync(SecretKey(kind));
+            if (!string.IsNullOrWhiteSpace(secret))
+            {
+                return secret;
+            }
+
+            var legacy = ReadLegacyMetadata();
+            if (legacy?.Kind != kind)
+            {
+                return string.Empty;
+            }
+
+            var legacySecret = await SecureStorage.Default.GetAsync(LegacySecretKey);
+            if (string.IsNullOrWhiteSpace(legacySecret))
+            {
+                return string.Empty;
+            }
+
+            await SecureStorage.Default.SetAsync(SecretKey(kind), legacySecret);
+            SecureStorage.Default.Remove(LegacySecretKey);
+            return legacySecret;
+        }
+        catch (Exception ex)
+        {
+            await diagnostics.LogAsync(
+                DiagnosticLevel.Error,
+                "SecureStorage",
+                "ProviderSecretReadFailed",
+                properties: new Dictionary<string, object?> { ["provider"] = kind },
+                exception: ex,
+                ct: ct);
+            return string.Empty;
+        }
+    }
+
+    private static string MetadataKey(AiProviderKind kind) =>
+        $"ai.provider.metadata.v2.{kind.ToString().ToLowerInvariant()}";
+
+    private static string SecretKey(AiProviderKind kind) =>
+        $"zistara.ai.secret.{kind.ToString().ToLowerInvariant()}";
+
+    private static AiProviderMetadata? ReadLegacyMetadata() =>
+        TryReadMetadata(Preferences.Default.Get(LegacyMetadataKey, string.Empty));
+
+    private static AiProviderMetadata? TryReadMetadata(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<AiProviderMetadata>(json, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static AiProviderConfiguration ToConfiguration(AiProviderMetadata metadata) =>
+        new(
+            metadata.Kind,
+            metadata.DisplayName,
+            metadata.BaseUrl,
+            metadata.Model,
+            string.Empty,
+            metadata.IsEnabled);
 
     private static AiProviderConfiguration Normalize(AiProviderConfiguration configuration)
     {
         var defaults = Default(configuration.Kind);
         return configuration with
         {
-            DisplayName = string.IsNullOrWhiteSpace(configuration.DisplayName) ? defaults.DisplayName : configuration.DisplayName.Trim(),
-            BaseUrl = string.IsNullOrWhiteSpace(configuration.BaseUrl) ? defaults.BaseUrl : configuration.BaseUrl.Trim().TrimEnd('/'),
-            Model = string.IsNullOrWhiteSpace(configuration.Model) ? defaults.Model : configuration.Model.Trim(),
+            DisplayName = string.IsNullOrWhiteSpace(configuration.DisplayName)
+                ? defaults.DisplayName
+                : configuration.DisplayName.Trim(),
+            BaseUrl = string.IsNullOrWhiteSpace(configuration.BaseUrl)
+                ? defaults.BaseUrl
+                : configuration.BaseUrl.Trim().TrimEnd('/'),
+            Model = string.IsNullOrWhiteSpace(configuration.Model)
+                ? defaults.Model
+                : configuration.Model.Trim(),
             ApiKey = configuration.ApiKey?.Trim() ?? string.Empty
         };
     }

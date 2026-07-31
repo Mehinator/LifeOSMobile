@@ -140,6 +140,17 @@ for path in [
         if forbidden in content:
             error(f"Time authority bypass ({forbidden}) in {path.relative_to(ROOT)}")
 
+
+# sqlite-net cannot translate .NET ToString calls inside expression trees.
+repositories_path = ROOT / "src/LifeOS.Mobile.Infrastructure/Persistence/Repositories.cs"
+repositories_text = repositories_path.read_text(encoding="utf-8")
+for match in re.finditer(r"\.Where\s*\([^;]*?ToString\s*\(", repositories_text, re.DOTALL):
+    line_number = repositories_text.count("\n", 0, match.start()) + 1
+    error(
+        "sqlite-net expression contains ToString inside Where in "
+        f"{repositories_path.relative_to(ROOT)}:{line_number}; precompute the string before the query."
+    )
+
 # Guard against MAUI binding/helper regressions that previously caused compile failures.
 for path in source_files("*.cs", ROOT / "src/LifeOS.Mobile"):
     content = path.read_text(encoding="utf-8")

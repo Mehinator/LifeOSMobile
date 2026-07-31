@@ -199,5 +199,59 @@ internal static class RecordMapper
         Dt(x.MorningCompletedAtUtcMs), x.EveningReflection, Dt(x.EveningCompletedAtUtcMs),
         Dt(x.CreatedAtUtcMs), Dt(x.UpdatedAtUtcMs), Dt(x.DeletedAtUtcMs));
 
+    public static LocalUserProfileRecord ToRecord(this LocalUserProfile x) => new()
+    {
+        Id = x.Id.ToString("D"),
+        DisplayName = x.DisplayName,
+        AccountType = (int)x.AccountType,
+        OnboardingCompleted = x.OnboardingCompleted,
+        CreatedAtUtcMs = Ms(x.CreatedAtUtc),
+        UpdatedAtUtcMs = Ms(x.UpdatedAtUtc)
+    };
+
+    public static LocalUserProfile ToDomain(this LocalUserProfileRecord x) => LocalUserProfile.Rehydrate(
+        Guid.Parse(x.Id), x.DisplayName, (LocalAccountType)x.AccountType, x.OnboardingCompleted,
+        Dt(x.CreatedAtUtcMs), Dt(x.UpdatedAtUtcMs));
+
+    public static LifeWheelAssessmentRecord ToRecord(this LifeWheelAssessment x) => new()
+    {
+        Id = x.Id.ToString("D"),
+        AssessmentDate = Date(x.AssessmentDate),
+        Domain = (int)x.Domain,
+        Satisfaction = x.Satisfaction,
+        Importance = x.Importance,
+        Target = x.Target,
+        IsFocus = x.IsFocus,
+        CreatedAtUtcMs = Ms(x.CreatedAtUtc),
+        UpdatedAtUtcMs = Ms(x.UpdatedAtUtc)
+    };
+
+    public static LifeWheelAssessment ToDomain(this LifeWheelAssessmentRecord x) => LifeWheelAssessment.Rehydrate(
+        Guid.Parse(x.Id), Date(x.AssessmentDate), (LifeWheelDomain)x.Domain, x.Satisfaction,
+        x.Importance, x.Target, x.IsFocus, Dt(x.CreatedAtUtcMs), Dt(x.UpdatedAtUtcMs));
+
+    public static PerformanceSnapshotRecord ToRecord(this PerformanceSnapshot x) => new()
+    {
+        Id = x.Id.ToString("D"),
+        SnapshotDate = Date(x.SnapshotDate),
+        TaskReliability = (double)x.TaskReliability,
+        HabitConsistency = (double)x.HabitConsistency,
+        GoalMomentum = (double)x.GoalMomentum,
+        PlanningRealism = (double)x.PlanningRealism,
+        ReflectionRecovery = (double)x.ReflectionRecovery,
+        OverallScore = (double)x.OverallScore,
+        EvidenceCount = x.EvidenceCount,
+        ActiveDays = x.ActiveDays,
+        Confidence = (int)x.Confidence,
+        CreatedAtUtcMs = Ms(x.CreatedAtUtc),
+        UpdatedAtUtcMs = Ms(x.UpdatedAtUtc)
+    };
+
+    public static PerformanceSnapshot ToDomain(this PerformanceSnapshotRecord x) => PerformanceSnapshot.Rehydrate(
+        Guid.Parse(x.Id), Date(x.SnapshotDate), (decimal)x.TaskReliability, (decimal)x.HabitConsistency,
+        (decimal)x.GoalMomentum, (decimal)x.PlanningRealism, (decimal)x.ReflectionRecovery,
+        (decimal)x.OverallScore, x.EvidenceCount, x.ActiveDays, (ScoreConfidence)x.Confidence,
+        Dt(x.CreatedAtUtcMs), Dt(x.UpdatedAtUtcMs));
+
     private static Guid? ParseGuid(string? value) => Guid.TryParse(value, out var id) ? id : null;
 }

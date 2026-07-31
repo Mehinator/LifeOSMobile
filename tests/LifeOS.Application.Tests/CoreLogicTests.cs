@@ -162,4 +162,39 @@ public sealed class CoreLogicTests
         Assert.Contains("documentation", checkIn.EveningReflection, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void Performance_snapshot_uses_fixed_component_weights()
+    {
+        var snapshot = new PerformanceSnapshot(
+            new DateOnly(2026, 7, 31),
+            100m,
+            80m,
+            50m,
+            100m,
+            0m,
+            20,
+            10,
+            ScoreConfidence.Medium,
+            DateTimeOffset.UtcNow);
+
+        Assert.Equal(75m, snapshot.OverallScore);
+    }
+
+    [Fact]
+    public void Life_wheel_summary_separates_level_from_balance()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var date = new DateOnly(2026, 7, 31);
+        var values = Enum.GetValues<LifeWheelDomain>()
+            .Select((domain, index) => new LifeWheelAssessment(
+                date, domain, index == 0 ? 2 : 8, 5, 8, index == 0, now))
+            .ToArray();
+
+        var summary = LifeWheelService.BuildSummary(values);
+
+        Assert.True(summary.OverallLevel > 60m);
+        Assert.True(summary.BalanceScore < summary.OverallLevel);
+        Assert.Equal(LifeWheelDomain.HealthEnergy, summary.AttentionDomain);
+    }
+
 }

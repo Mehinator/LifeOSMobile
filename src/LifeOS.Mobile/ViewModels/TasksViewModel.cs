@@ -33,6 +33,7 @@ public sealed partial class TasksViewModel(
     [ObservableProperty] private int _selectedPreferredTimeIndex;
     [ObservableProperty] private int _selectedEnergyIndex = 1;
     [ObservableProperty] private Guid? _editingId;
+    [ObservableProperty] private bool _isEditorVisible;
 
     public bool IsEditing => EditingId.HasValue;
 
@@ -102,6 +103,7 @@ public sealed partial class TasksViewModel(
         }
 
         ClearEditor();
+        IsEditorVisible = false;
         Replace(Items, await service.GetAllAsync(ShowCompleted));
     });
 
@@ -125,6 +127,7 @@ public sealed partial class TasksViewModel(
         SelectedEnergyIndex = (int)item.RequiredEnergy;
         SelectedGoal = GoalChoices.FirstOrDefault(x => x.Id == item.GoalId)
             ?? GoalChoices.FirstOrDefault();
+        IsEditorVisible = true;
         OnPropertyChanged(nameof(IsEditing));
     }
 
@@ -147,7 +150,18 @@ public sealed partial class TasksViewModel(
     });
 
     [RelayCommand]
-    private void Cancel() => ClearEditor();
+    private void NewTask()
+    {
+        ClearEditor();
+        IsEditorVisible = true;
+    }
+
+    [RelayCommand]
+    private void Cancel()
+    {
+        ClearEditor();
+        IsEditorVisible = false;
+    }
 
     [RelayCommand]
     private Task RefreshAsync() => LoadAsync();

@@ -42,3 +42,30 @@ public enum CoachProgramStatus { Active = 0, Paused = 1, Completed = 2 }
 public enum CoachMissionStatus { Pending = 0, Completed = 1, Skipped = 2 }
 public enum CoachEvaluationSource { RuleEngine = 0, ArtificialIntelligence = 1, User = 2, HumanCoach = 3 }
 public enum DailyEnergyLevel { Low = 0, Medium = 1, High = 2 }
+
+public enum LocalAccountType
+{
+    Personal = 0,
+    CoachPublisher = 1,
+    OrganizationUser = 2
+}
+
+public enum LifeWheelDomain
+{
+    HealthEnergy = 0,
+    MentalWellbeing = 1,
+    Relationships = 2,
+    Career = 3,
+    Finance = 4,
+    LearningGrowth = 5,
+    Recreation = 6,
+    MeaningContribution = 7
+}
+
+public enum ScoreConfidence
+{
+    Insufficient = 0,
+    Low = 1,
+    Medium = 2,
+    High = 3
+}

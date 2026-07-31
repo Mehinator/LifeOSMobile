@@ -10,7 +10,8 @@ public sealed class DeviceAiClient(
     HttpClient httpClient,
     IAiProviderStore providerStore,
     IUserPrivacySettings privacySettings,
-    IClock clock) :
+    IClock clock,
+    IDiagnosticLogger diagnostics) :
     IBrainDumpClassifier,
     IDailyPlanAdvisor,
     IWeeklyReviewAdvisor,
@@ -82,6 +83,7 @@ public sealed class DeviceAiClient(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            await LogFallbackAsync("ClassifyBrainDump", ex, ct);
             SetLocal(ex.Message);
             return LocalClassify(text);
         }
@@ -101,10 +103,11 @@ public sealed class DeviceAiClient(
             var result = await GenerateStructuredAsync<PlanningDto>(
                 "daily_capacity_plan",
                 """
-                You are Zistara's capacity-aware daily planner.
-                Use only the supplied tasks, goals, habits, available minutes, and dates.
+                You are Zistara's evidence-based daily planner.
+                Use only the supplied tasks, goals, habits, dates, and explicit settings.
                 Never infer a motive that is not present. Never claim the user has a migration, career, health, or relationship goal unless supplied.
-                Total plannedMinutes must not exceed availableMinutes.
+                When hasCapacityLimit is true, total plannedMinutes must not exceed availableMinutes.
+                When hasCapacityLimit is false, do not mention a daily capacity and do not invent a time limit.
                 A task may be shortened only when canBeSplit is true and plannedMinutes is at least minimumSessionMinutes.
                 You may include an active Goal as GoalStep when it has no concrete task.
                 Valid itemType values: TopPriority, RecommendedTask, SuggestedHabit, GoalStep.
@@ -119,16 +122,22 @@ public sealed class DeviceAiClient(
                 return LocalPlan(context, language);
             }
 
+            var defaultSummary = context.HasCapacityLimit
+                ? (language.StartsWith("fa", StringComparison.OrdinalIgnoreCase)
+                    ? "برنامه با توجه به سقف زمانی تنظیم‌شده ساخته شد."
+                    : "The plan was created using the configured time cap.")
+                : (language.StartsWith("fa", StringComparison.OrdinalIgnoreCase)
+                    ? "برنامه امروز براساس اولویت‌ها و اطلاعات ثبت‌شده ساخته شد."
+                    : "Today's plan was created from the recorded priorities and context.");
             return new PlanningAdvice(
-                Limit(result.Value.Summary, 400, language.StartsWith("fa", StringComparison.OrdinalIgnoreCase)
-                    ? "برنامه با توجه به ظرفیت امروز ساخته شد."
-                    : "The plan was created from today's capacity."),
+                Limit(result.Value.Summary, 400, defaultSummary),
                 validated,
                 result.Provider,
                 true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            await LogFallbackAsync("DailyPlan", ex, ct);
             SetLocal(ex.Message);
             return LocalPlan(context, language);
         }
@@ -155,14 +164,16 @@ public sealed class DeviceAiClient(
                 """,
                 payload,
                 ct);
+            var local = LocalReview(context, language);
             return new ReviewAdvice(
-                Limit(result.Value.Observations, 1000, LocalReview(context, language).Observations),
-                Limit(result.Value.Recommendations, 1000, LocalReview(context, language).Recommendations),
+                Limit(JsonText(result.Value.Observations), 1000, local.Observations),
+                Limit(JsonText(result.Value.Recommendations), 1000, local.Recommendations),
                 result.Provider,
                 true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            await LogFallbackAsync("WeeklyReview", ex, ct);
             SetLocal(ex.Message);
             return LocalReview(context, language);
         }
@@ -191,8 +202,11 @@ public sealed class DeviceAiClient(
                 ExplicitFact, ImportedFact, and ConfirmedInference may be treated as facts.
                 ObservedPattern must be described as an observed pattern. Inference must never be stated as fact.
                 Never guess motives. For example, learning a language does not imply migration, travel, work, or study.
+                Use the supplied conversation history to understand follow-up questions. Do not answer each message as an unrelated new conversation.
                 If required information is missing, ask one focused question or provide clearly labeled alternatives.
-                Consider actual tasks, goals, habits, configured daily capacity, remaining capacity, morning check-in, time, absence, and confirmed memories.
+                Consider actual tasks, goals, habits, morning check-in, time, absence, confirmed memories, the Life Wheel self-assessment, and prior turns.
+                Life Wheel values are self-reported current satisfaction, importance, target, and focus. Use them only as stated and never silently change them.
+                Only consider daily capacity when hasCapacityLimit is true. When it is false, never mention or invent a capacity limit.
                 Do not invent exact clock slots when no availability blocks are supplied. You may suggest durations or ask the user for their free windows.
                 A proposedMemory is only a draft and will require user confirmation. Do not claim it was saved.
                 Return JSON only with message, evidenceSummary, and optional proposedMemory.
@@ -225,6 +239,7 @@ public sealed class DeviceAiClient(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            await LogFallbackAsync("AskZistara", ex, ct);
             SetLocal(ex.Message);
             return LocalAssistant(context, message, language);
         }
@@ -254,7 +269,28 @@ public sealed class DeviceAiClient(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             SetLocal(ex.Message);
-            return new AiConnectionTestResult(false, ex.Message, configuration.DisplayName, configuration.Model);
+            var code = ex is AiProviderException providerException
+                ? providerException.Code
+                : "UnexpectedError";
+            await diagnostics.LogAsync(
+                DiagnosticLevel.Error,
+                "AI",
+                "ConnectionTestFailed",
+                ex.Message,
+                new Dictionary<string, object?>
+                {
+                    ["provider"] = configuration.Kind,
+                    ["model"] = configuration.Model,
+                    ["failureCode"] = code
+                },
+                ex,
+                ct);
+            return new AiConnectionTestResult(
+                false,
+                ex.Message,
+                configuration.DisplayName,
+                configuration.Model,
+                code);
         }
     }
 
@@ -265,11 +301,27 @@ public sealed class DeviceAiClient(
         CancellationToken ct,
         AiProviderConfiguration? explicitConfiguration = null)
     {
-        var configuration = explicitConfiguration ?? await providerStore.LoadAsync(ct);
+        var configuration = explicitConfiguration ?? await providerStore.LoadAsync(ct: ct);
         if (!configuration.IsConfigured || configuration.Kind == AiProviderKind.Local)
         {
-            throw new InvalidOperationException("No external AI provider is configured.");
+            throw new AiProviderException(
+                "NotConfigured",
+                "No external AI provider is configured.");
         }
+
+        var startedAt = DateTimeOffset.UtcNow;
+        await diagnostics.LogAsync(
+            DiagnosticLevel.Information,
+            "AI",
+            "ProviderRequestStarted",
+            properties: new Dictionary<string, object?>
+            {
+                ["operation"] = operation,
+                ["provider"] = configuration.Kind,
+                ["model"] = configuration.Model,
+                ["baseHost"] = SafeHost(configuration.BaseUrl)
+            },
+            ct: ct);
 
         var combined = $"""
             {systemPrompt}
@@ -285,8 +337,22 @@ public sealed class DeviceAiClient(
             ? await CallGeminiAsync(configuration, combined, ct)
             : await CallOpenAiCompatibleAsync(configuration, combined, ct);
         var value = JsonSerializer.Deserialize<T>(CleanJson(json), JsonOptions)
-            ?? throw new InvalidOperationException("The AI response was empty or invalid.");
+            ?? throw new AiProviderException(
+                "InvalidResponse",
+                "The AI response was empty or invalid.");
         SetConnected(configuration);
+        await diagnostics.LogAsync(
+            DiagnosticLevel.Information,
+            "AI",
+            "ProviderRequestCompleted",
+            properties: new Dictionary<string, object?>
+            {
+                ["operation"] = operation,
+                ["provider"] = configuration.Kind,
+                ["model"] = configuration.Model,
+                ["durationMs"] = (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds
+            },
+            ct: ct);
         return new ProviderResult<T>(value, configuration.DisplayName);
     }
 
@@ -319,7 +385,11 @@ public sealed class DeviceAiClient(
         var body = await response.Content.ReadAsStringAsync(ct);
         if (!response.IsSuccessStatusCode)
         {
-            throw new HttpRequestException($"Gemini returned {(int)response.StatusCode}: {Limit(body, 800, body)}");
+            throw await CreateProviderExceptionAsync(
+                configuration.DisplayName,
+                response,
+                body,
+                ct);
         }
 
         using var document = JsonDocument.Parse(body);
@@ -376,7 +446,11 @@ public sealed class DeviceAiClient(
         var body = await response.Content.ReadAsStringAsync(ct);
         if (!response.IsSuccessStatusCode)
         {
-            throw new HttpRequestException($"{configuration.DisplayName} returned {(int)response.StatusCode}: {Limit(body, 800, body)}");
+            throw await CreateProviderExceptionAsync(
+                configuration.DisplayName,
+                response,
+                body,
+                ct);
         }
 
         using var document = JsonDocument.Parse(body);
@@ -466,7 +540,7 @@ public sealed class DeviceAiClient(
     {
         var fa = language.StartsWith("fa", StringComparison.OrdinalIgnoreCase);
         var items = new List<PlanningItem>();
-        var remaining = context.AvailableMinutes;
+        var remaining = context.HasCapacityLimit ? context.AvailableMinutes : int.MaxValue;
 
         foreach (var task in context.Tasks.OrderByDescending(x => x.LocalScore))
         {
@@ -485,7 +559,9 @@ public sealed class DeviceAiClient(
                 items.Count < 3 ? PlanItemType.TopPriority : PlanItemType.RecommendedTask,
                 task.Title,
                 items.Count + 1,
-                fa ? "براساس اولویت، موعد و ظرفیت واقعی امروز" : "Based on priority, due date, and today's actual capacity",
+                context.HasCapacityLimit
+                    ? (fa ? "براساس اولویت، موعد و ظرفیت تنظیم‌شده امروز" : "Based on priority, due date, and today's configured capacity")
+                    : (fa ? "براساس اولویت و موعد" : "Based on priority and due date"),
                 minutes));
             remaining -= minutes;
             if (remaining <= 0 || items.Count >= 5)
@@ -548,13 +624,107 @@ public sealed class DeviceAiClient(
     {
         var fa = language.StartsWith("fa", StringComparison.OrdinalIgnoreCase);
         var openMinutes = context.Tasks.Sum(x => x.EstimatedMinutes);
-        var response = fa
-            ? $"پیامت ثبت شد. ظرفیت امروز {context.DailyAvailableMinutes} دقیقه است و پس از برنامه فعلی {context.RemainingCapacityMinutes} دقیقه باقی مانده. {context.Tasks.Count} کار باز با مجموع تقریبی {openMinutes} دقیقه و {context.Goals.Count} هدف فعال داری. برای پیشنهاد ساعت دقیق، بازه‌های آزاد را صریح ثبت کن."
-            : $"Your message was received. Today's capacity is {context.DailyAvailableMinutes} minutes, with {context.RemainingCapacityMinutes} minutes remaining after the current plan. You have {context.Tasks.Count} open tasks totaling about {openMinutes} minutes and {context.Goals.Count} active goals. Record your free time windows for exact clock-slot suggestions.";
+        var response = context.HasCapacityLimit
+            ? (fa
+                ? $"پیامت ثبت شد. سقف برنامه امروز {context.DailyAvailableMinutes} دقیقه است و پس از برنامه فعلی {context.RemainingCapacityMinutes} دقیقه باقی مانده. {context.Tasks.Count} کار باز با مجموع تقریبی {openMinutes} دقیقه و {context.Goals.Count} هدف فعال داری."
+                : $"Your message was received. Today's configured cap is {context.DailyAvailableMinutes} minutes, with {context.RemainingCapacityMinutes} minutes remaining after the current plan. You have {context.Tasks.Count} open tasks totaling about {openMinutes} minutes and {context.Goals.Count} active goals.")
+            : (fa
+                ? $"پیامت ثبت شد. {context.Tasks.Count} کار باز و {context.Goals.Count} هدف فعال در برنامه ثبت شده است. برای پیشنهاد ساعت دقیق، بازه‌های آزاد را صریح بگو."
+                : $"Your message was received. The app currently has {context.Tasks.Count} open tasks and {context.Goals.Count} active goals. Tell me your free windows when you want exact clock-slot suggestions.");
         return new AssistantAdvice(response, "Local rules", false,
             fa ? "داده‌های محلی برنامه؛ بدون استنتاج تأییدنشده" : "Local app data; no unconfirmed inference",
             null);
     }
+
+    private Task LogFallbackAsync(string operation, Exception exception, CancellationToken ct) =>
+        diagnostics.LogAsync(
+            DiagnosticLevel.Warning,
+            "AI",
+            "LocalFallbackActivated",
+            exception.Message,
+            new Dictionary<string, object?>
+            {
+                ["operation"] = operation,
+                ["failureType"] = exception.GetType().Name
+            },
+            exception,
+            ct);
+
+    private async Task<AiProviderException> CreateProviderExceptionAsync(
+        string providerName,
+        HttpResponseMessage response,
+        string body,
+        CancellationToken ct)
+    {
+        var statusCode = (int)response.StatusCode;
+        var providerMessage = TryReadProviderMessage(body);
+        var (code, message) = statusCode switch
+        {
+            400 => ("BadRequest", $"{providerName} rejected the request. Check the selected model and provider settings."),
+            401 => ("InvalidApiKey", $"{providerName} rejected the API key."),
+            403 => ("Forbidden", $"{providerName} denied access. Check API key restrictions, account permissions, and provider availability for the current network region."),
+            404 => ("ModelNotFound", $"The selected {providerName} model or endpoint was not found."),
+            408 => ("Timeout", $"{providerName} did not respond in time."),
+            429 => ("QuotaExceeded", $"{providerName} rate limit or quota was exceeded."),
+            >= 500 => ("ProviderUnavailable", $"{providerName} is temporarily unavailable."),
+            _ => ("HttpError", $"{providerName} returned HTTP {statusCode}.")
+        };
+
+        await diagnostics.LogAsync(
+            DiagnosticLevel.Error,
+            "AI",
+            "ProviderHttpFailure",
+            message,
+            new Dictionary<string, object?>
+            {
+                ["provider"] = providerName,
+                ["httpStatus"] = statusCode,
+                ["failureCode"] = code,
+                ["contentType"] = response.Content.Headers.ContentType?.MediaType ?? string.Empty,
+                ["providerMessage"] = providerMessage
+            },
+            ct: ct);
+
+        return new AiProviderException(code, message, statusCode);
+    }
+
+    private static string TryReadProviderMessage(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body) ||
+            body.Contains("<!DOCTYPE", StringComparison.OrdinalIgnoreCase) ||
+            body.Contains("<html", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.TryGetProperty("error", out var error))
+            {
+                if (error.ValueKind == JsonValueKind.Object &&
+                    error.TryGetProperty("message", out var message) &&
+                    message.ValueKind == JsonValueKind.String)
+                {
+                    return Limit(message.GetString(), 500, string.Empty);
+                }
+                if (error.ValueKind == JsonValueKind.String)
+                {
+                    return Limit(error.GetString(), 500, string.Empty);
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return string.Empty;
+    }
+
+    private static string SafeHost(string baseUrl) =>
+        Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri)
+            ? uri.Host
+            : string.Empty;
 
     private void SetConnected(AiProviderConfiguration configuration)
     {
@@ -598,6 +768,18 @@ public sealed class DeviceAiClient(
         return trimmed;
     }
 
+    private static string JsonText(JsonElement value)
+    {
+        return value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString() ?? string.Empty,
+            JsonValueKind.Array => string.Join(Environment.NewLine, value.EnumerateArray().Select(x =>
+                x.ValueKind == JsonValueKind.String ? $"• {x.GetString()}" : $"• {x}")),
+            JsonValueKind.Object => value.ToString(),
+            _ => string.Empty
+        };
+    }
+
     private static bool ContainsAny(string text, params string[] values) => values.Any(text.Contains);
     private static string ShortTitle(string text) => text.Length <= 80 ? text : $"{text[..77]}...";
     private static string Limit(string? value, int max, string fallback)
@@ -607,6 +789,15 @@ public sealed class DeviceAiClient(
     }
     private static string? LimitNullable(string? value, int max) =>
         string.IsNullOrWhiteSpace(value) ? null : Limit(value, max, string.Empty);
+
+    private sealed class AiProviderException(
+        string code,
+        string message,
+        int? httpStatus = null) : Exception(message)
+    {
+        public string Code { get; } = code;
+        public int? HttpStatus { get; } = httpStatus;
+    }
 
     private sealed record ProviderResult<T>(T Value, string Provider);
     private sealed record ConnectionDto(bool Ok, string Message);
@@ -625,7 +816,7 @@ public sealed class DeviceAiClient(
         int Rank,
         string Reason,
         int PlannedMinutes);
-    private sealed record ReviewDto(string Observations, string Recommendations);
+    private sealed record ReviewDto(JsonElement Observations, JsonElement Recommendations);
     private sealed record AssistantDto(
         string Message,
         string EvidenceSummary,

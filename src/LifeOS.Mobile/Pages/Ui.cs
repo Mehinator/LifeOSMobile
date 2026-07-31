@@ -98,6 +98,34 @@ internal static class Ui
     }
 
 
+
+    public static VerticalStackLayout Field(string label, View control, string? hint = null)
+    {
+        var layout = new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children =
+            {
+                Label(label, 12, true),
+                control
+            }
+        };
+
+        if (!string.IsNullOrWhiteSpace(hint))
+        {
+            layout.Children.Add(Secondary(hint, 11));
+        }
+
+        return layout;
+    }
+
+    public static Border StatusCard(View content)
+    {
+        var card = Card(content);
+        card.Padding = new Thickness(16, 13);
+        return card;
+    }
+
     public static Grid SettingRow(string label, View control)
     {
         var grid = new Grid
@@ -232,6 +260,62 @@ internal static class Ui
 }
 
 
+
+
+internal sealed class NonEmptyStringConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is string text && !string.IsNullOrWhiteSpace(text);
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+internal sealed class ChatBubbleAlignmentConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is true ? LayoutOptions.End : LayoutOptions.Start;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+internal sealed class ChatBubbleColorConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is true)
+        {
+            return Color.FromArgb("#6C5CE7");
+        }
+
+        return Microsoft.Maui.Controls.Application.Current?.Resources.TryGetValue("CardBackground", out var color) == true
+            ? color
+            : Color.FromArgb("#1B1E2A");
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+internal sealed class ChatTextColorConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is true)
+        {
+            return Colors.White;
+        }
+
+        return Microsoft.Maui.Controls.Application.Current?.Resources.TryGetValue("TextPrimary", out var color) == true
+            ? color
+            : Colors.White;
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 internal sealed class InverseBoolConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
@@ -334,4 +418,32 @@ internal sealed class NullableConsistencyTextConverter(LocalizationService text)
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
+}
+
+internal sealed class TaskCheckGlyphConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is WorkItemStatus.Completed ? "☑" : "☐";
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+internal sealed class TaskTextDecorationConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is WorkItemStatus.Completed ? TextDecorations.Strikethrough : TextDecorations.None;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+
+internal sealed class IntDoubleConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is int number ? (double)number : 0d;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is double number ? (int)Math.Round(number) : 0;
 }

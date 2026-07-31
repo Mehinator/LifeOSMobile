@@ -74,13 +74,16 @@ public sealed class DailyPlannerService(
                 todayResolution == ActivityResolution.Completed));
         }
 
-        var availableMinutes = Math.Clamp(planningSettings.DailyAvailableMinutes, 15, 720);
-        var context = new PlanningContext(today, availableMinutes, candidates, planningGoals, planningHabits);
+        var hasCapacityLimit = planningSettings.UseDailyCapacityLimit;
+        var availableMinutes = hasCapacityLimit
+            ? Math.Clamp(planningSettings.DailyAvailableMinutes, 15, 720)
+            : 0;
+        var context = new PlanningContext(today, hasCapacityLimit, availableMinutes, candidates, planningGoals, planningHabits);
         var advice = await advisor.AdviseAsync(context, language, ct);
         var capacitySafeItems = EnforceCapacity(advice.Items, context, language).ToList();
-        await AppendCoachMissionsAsync(capacitySafeItems, planningHabits, availableMinutes, language, ct);
+        await AppendCoachMissionsAsync(capacitySafeItems, planningHabits, hasCapacityLimit, availableMinutes, language, ct);
         var usedMinutes = capacitySafeItems.Sum(x => x.PlannedMinutes);
-        var summary = BuildSummary(advice.Summary, usedMinutes, availableMinutes, language);
+        var summary = BuildSummary(advice.Summary, usedMinutes, hasCapacityLimit, availableMinutes, language);
 
         var source = advice.IsAiGenerated ? PlanGenerationSource.ArtificialIntelligence : PlanGenerationSource.Local;
         var plan = new DailyPlan(today, summary, source, clock.UtcNow, advice.Provider);
@@ -131,7 +134,7 @@ public sealed class DailyPlannerService(
         var habitsById = context.Habits.ToDictionary(x => x.Id);
         var result = new List<PlanningItem>();
         var seen = new HashSet<Guid>();
-        var remaining = context.AvailableMinutes;
+        var remaining = context.HasCapacityLimit ? context.AvailableMinutes : int.MaxValue;
 
         foreach (var item in proposed.OrderBy(x => x.Rank))
         {
@@ -209,10 +212,10 @@ public sealed class DailyPlannerService(
             }
         }
 
-        if (result.Count == 0 && context.Goals.Count > 0 && context.AvailableMinutes >= 10)
+        if (result.Count == 0 && context.Goals.Count > 0 && (!context.HasCapacityLimit || context.AvailableMinutes >= 10))
         {
             var goal = context.Goals.OrderByDescending(x => x.Importance).First();
-            var planned = Math.Min(20, context.AvailableMinutes);
+            var planned = context.HasCapacityLimit ? Math.Min(20, context.AvailableMinutes) : 20;
             result.Add(new PlanningItem(
                 goal.Id,
                 PlanItemType.GoalStep,
@@ -231,11 +234,12 @@ public sealed class DailyPlannerService(
     private async Task AppendCoachMissionsAsync(
         IList<PlanningItem> items,
         IReadOnlyList<PlanningHabit> habits,
+        bool hasCapacityLimit,
         int availableMinutes,
         string language,
         CancellationToken ct)
     {
-        var remaining = availableMinutes - items.Sum(x => x.PlannedMinutes);
+        var remaining = hasCapacityLimit ? availableMinutes - items.Sum(x => x.PlannedMinutes) : int.MaxValue;
         if (remaining <= 0)
         {
             return;
@@ -293,14 +297,30 @@ public sealed class DailyPlannerService(
                 PlanItemType.CoachMission,
                 mission.Title,
                 items.Count + 1,
-                fa ? "مأموریت امروز مربی عادت، متناسب با ظرفیت باقی‌مانده" : "Today's habit-coach mission, fitted to remaining capacity",
+                hasCapacityLimit
+                    ? (fa ? "مأموریت امروز مربی عادت، متناسب با ظرفیت باقی‌مانده" : "Today's habit-coach mission, fitted to remaining capacity")
+                    : (fa ? "مأموریت امروز مربی عادت" : "Today's habit-coach mission"),
                 planned));
             remaining -= planned;
         }
     }
 
-    private static string BuildSummary(string original, int usedMinutes, int availableMinutes, string language)
+    private static string BuildSummary(
+        string original,
+        int usedMinutes,
+        bool hasCapacityLimit,
+        int availableMinutes,
+        string language)
     {
+        if (!hasCapacityLimit)
+        {
+            return string.IsNullOrWhiteSpace(original)
+                ? (language.StartsWith("fa", StringComparison.OrdinalIgnoreCase)
+                    ? "برنامه امروز بدون سقف زمانی ثابت ساخته شد."
+                    : "Today's plan was created without a fixed time cap.")
+                : original.Trim();
+        }
+
         var capacity = language.StartsWith("fa", StringComparison.OrdinalIgnoreCase)
             ? $"زمان برنامه‌ریزی‌شده: {usedMinutes} از {availableMinutes} دقیقه."
             : $"Planned time: {usedMinutes} of {availableMinutes} minutes.";
@@ -342,6 +362,7 @@ public sealed class WeeklyReviewService(ITaskRepository tasks, IGoalRepository g
 
         var habitList = await habits.GetAllAsync(true, ct);
         var habitMetrics = new List<ReviewHabit>();
+        var consistencyWithEvidence = new List<decimal>();
         var missedHabitActivities = 0;
         foreach (var habit in habitList)
         {
@@ -354,6 +375,10 @@ public sealed class WeeklyReviewService(ITaskRepository tasks, IGoalRepository g
                 ? 0m
                 : Math.Round(completedHabitDays * 100m / resolved, 1);
             missedHabitActivities += skipped;
+            if (resolved > 0)
+            {
+                consistencyWithEvidence.Add(habitConsistencyPercent);
+            }
             habitMetrics.Add(new ReviewHabit(
                 habit.Id,
                 habit.Title,
@@ -361,9 +386,9 @@ public sealed class WeeklyReviewService(ITaskRepository tasks, IGoalRepository g
                 HabitService.CalculateResolvedStreak(resolutions, end, habit.StartDate)));
         }
 
-        var overallHabitConsistency = habitMetrics.Count == 0
+        var overallHabitConsistency = consistencyWithEvidence.Count == 0
             ? 0m
-            : Math.Round(habitMetrics.Average(x => x.ConsistencyPercent), 1);
+            : Math.Round(consistencyWithEvidence.Average(), 1);
         var missedActivities = overdueTasks + missedHabitActivities;
         var goalProgressSummary = BuildGoalProgressSummary(goalMetrics, language);
         var context = new ReviewContext(start, end, completed, missedActivities, goalMetrics, habitMetrics);

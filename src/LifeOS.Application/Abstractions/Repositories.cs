@@ -13,7 +13,7 @@ public interface IClock
     DateTimeOffset ToLocal(DateTimeOffset utcDateTime);
 }
 public interface IUserPrivacySettings { bool AiProcessingAllowed { get; set; } }
-public interface IPlanningSettings { int DailyAvailableMinutes { get; set; } }
+public interface IPlanningSettings { int DailyAvailableMinutes { get; set; } bool UseDailyCapacityLimit { get; set; } }
 public interface ITimeZoneSettings
 {
     bool UseDeviceTimeZone { get; set; }
@@ -53,7 +53,12 @@ public interface IHabitRepository
 
 public interface IBrainDumpRepository { Task UpsertAsync(BrainDumpEntry entry, CancellationToken ct); Task<IReadOnlyList<BrainDumpEntry>> GetRecentAsync(int count, CancellationToken ct); }
 public interface INoteRepository { Task UpsertAsync(NoteItem note, CancellationToken ct); Task<IReadOnlyList<NoteItem>> GetAllAsync(CancellationToken ct); }
-public interface IDailyPlanRepository { Task ReplaceAsync(DailyPlan plan, IReadOnlyList<DailyPlanItem> items, CancellationToken ct); Task<(DailyPlan Plan, IReadOnlyList<DailyPlanItem> Items)?> GetByDateAsync(DateOnly date, CancellationToken ct); }
+public interface IDailyPlanRepository
+{
+    Task ReplaceAsync(DailyPlan plan, IReadOnlyList<DailyPlanItem> items, CancellationToken ct);
+    Task<(DailyPlan Plan, IReadOnlyList<DailyPlanItem> Items)?> GetByDateAsync(DateOnly date, CancellationToken ct);
+    Task<IReadOnlyList<(DailyPlan Plan, IReadOnlyList<DailyPlanItem> Items)>> GetRangeAsync(DateOnly from, DateOnly to, CancellationToken ct);
+}
 public interface IWeeklyReviewRepository { Task UpsertAsync(WeeklyReview review, CancellationToken ct); Task<IReadOnlyList<WeeklyReview>> GetRecentAsync(int count, CancellationToken ct); }
 public interface ILifeBalanceRepository { Task UpsertAsync(LifeBalanceSnapshot snapshot, CancellationToken ct); Task<LifeBalanceSnapshot?> GetLatestAsync(CancellationToken ct); }
 
@@ -68,8 +73,13 @@ public sealed record PlanningTask(Guid Id, string Title, TaskPriority Priority, 
     bool CanBeSplit, PreferredTimeOfDay PreferredTimeOfDay, EnergyRequirement RequiredEnergy);
 public sealed record PlanningGoal(Guid Id, string Title, int Importance, LifeArea LifeArea, decimal ProgressPercent);
 public sealed record PlanningHabit(Guid Id, string Title, LifeArea LifeArea, int CurrentStreak, bool CompletedToday);
-public sealed record PlanningContext(DateOnly Date, int AvailableMinutes, IReadOnlyList<PlanningTask> Tasks,
-    IReadOnlyList<PlanningGoal> Goals, IReadOnlyList<PlanningHabit> Habits);
+public sealed record PlanningContext(
+    DateOnly Date,
+    bool HasCapacityLimit,
+    int AvailableMinutes,
+    IReadOnlyList<PlanningTask> Tasks,
+    IReadOnlyList<PlanningGoal> Goals,
+    IReadOnlyList<PlanningHabit> Habits);
 public sealed record PlanningItem(Guid SourceId, PlanItemType Type, string Title, int Rank, string Reason, int PlannedMinutes);
 public sealed record PlanningAdvice(string Summary, IReadOnlyList<PlanningItem> Items, string Provider, bool IsAiGenerated);
 public sealed record ReviewGoal(Guid Id, string Title, decimal ProgressPercent, decimal PreviousProgressPercent);
@@ -82,7 +92,27 @@ public sealed record ReviewAdvice(string Observations, string Recommendations, s
 public interface IDailyCheckInRepository
 {
     Task<DailyCheckIn?> GetByDateAsync(DateOnly date, CancellationToken ct);
+    Task<IReadOnlyList<DailyCheckIn>> GetRangeAsync(DateOnly from, DateOnly to, CancellationToken ct);
     Task UpsertAsync(DailyCheckIn checkIn, CancellationToken ct);
+}
+
+public interface IUserProfileRepository
+{
+    Task<LocalUserProfile?> GetAsync(CancellationToken ct);
+    Task UpsertAsync(LocalUserProfile profile, CancellationToken ct);
+}
+
+public interface ILifeWheelRepository
+{
+    Task<IReadOnlyList<LifeWheelAssessment>> GetLatestAsync(CancellationToken ct);
+    Task<IReadOnlyList<LifeWheelAssessment>> GetHistoryAsync(int assessmentCount, CancellationToken ct);
+    Task ReplaceAsync(DateOnly date, IReadOnlyList<LifeWheelAssessment> assessments, CancellationToken ct);
+}
+
+public interface IPerformanceSnapshotRepository
+{
+    Task<PerformanceSnapshot?> GetLatestAsync(CancellationToken ct);
+    Task UpsertAsync(PerformanceSnapshot snapshot, CancellationToken ct);
 }
 
 public interface IMemoryRepository
@@ -121,11 +151,14 @@ public sealed record AssistantMemory(
 public sealed record AssistantGoal(Guid Id, string Title, int Importance, decimal ProgressPercent, LifeArea LifeArea);
 public sealed record AssistantTask(Guid Id, string Title, TaskPriority Priority, DateTimeOffset? DueDateUtc, int EstimatedMinutes);
 public sealed record AssistantHabit(Guid Id, string Title, int CurrentStreak, bool CompletedToday, LifeArea LifeArea);
+public sealed record AssistantLifeDomain(string Domain, int Satisfaction, int Importance, int Target, bool IsFocus);
+public sealed record AssistantConversationTurn(string Role, string Text);
 public sealed record AssistantContext(
     DateTimeOffset UtcNow,
     DateTimeOffset LocalNow,
     string TimeZoneId,
     int DaysSinceLastMeaningfulActivity,
+    bool HasCapacityLimit,
     int DailyAvailableMinutes,
     int PlannedMinutes,
     int RemainingCapacityMinutes,
@@ -134,7 +167,9 @@ public sealed record AssistantContext(
     IReadOnlyList<AssistantTask> Tasks,
     IReadOnlyList<AssistantGoal> Goals,
     IReadOnlyList<AssistantHabit> Habits,
-    IReadOnlyList<AssistantMemory> Memories);
+    IReadOnlyList<AssistantMemory> Memories,
+    IReadOnlyList<AssistantLifeDomain> LifeWheel,
+    IReadOnlyList<AssistantConversationTurn> Conversation);
 
 public sealed record AssistantAdvice(
     string Message,

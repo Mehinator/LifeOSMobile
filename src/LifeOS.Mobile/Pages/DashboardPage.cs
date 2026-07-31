@@ -74,16 +74,43 @@ public sealed class DashboardPage : ContentPage
         });
         eveningCard.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.ShowEveningCheckIn));
 
-        var balanceScore = Ui.Label("--", 38, true);
-        balanceScore.HorizontalTextAlignment = TextAlignment.Center;
-        balanceScore.SetBinding(Label.TextProperty, nameof(DashboardViewModel.BalanceScore));
-        var balanceMessage = Ui.Secondary(string.Empty, 12);
-        balanceMessage.HorizontalTextAlignment = TextAlignment.Center;
-        balanceMessage.SetBinding(Label.TextProperty, nameof(DashboardViewModel.BalanceMessage));
-        var balanceCard = Ui.Card(new VerticalStackLayout
+        var performanceScore = Ui.Label("--", 38, true);
+        performanceScore.HorizontalTextAlignment = TextAlignment.Center;
+        performanceScore.SetBinding(Label.TextProperty, nameof(DashboardViewModel.PerformanceScore));
+        var performanceMessage = Ui.Secondary(string.Empty, 12);
+        performanceMessage.HorizontalTextAlignment = TextAlignment.Center;
+        performanceMessage.SetBinding(Label.TextProperty, nameof(DashboardViewModel.PerformanceMessage));
+        var performanceCard = Ui.Card(new VerticalStackLayout
         {
             Spacing = 5,
-            Children = { Ui.Secondary(text["LifeBalance"], 13), balanceScore, balanceMessage }
+            Children = { Ui.Secondary(text["PerformanceScore"], 13), performanceScore, performanceMessage }
+        });
+
+        var balanceScore = Ui.Label("--", 32, true);
+        balanceScore.SetBinding(Label.TextProperty, nameof(DashboardViewModel.BalanceScore));
+        var wheelLevel = Ui.Label("--", 32, true);
+        wheelLevel.SetBinding(Label.TextProperty, nameof(DashboardViewModel.WheelLevel));
+        var wheelAttention = Ui.Secondary(string.Empty, 12);
+        wheelAttention.SetBinding(Label.TextProperty, nameof(DashboardViewModel.WheelAttention));
+        var balanceMessage = Ui.Secondary(string.Empty, 12);
+        balanceMessage.SetBinding(Label.TextProperty, nameof(DashboardViewModel.BalanceMessage));
+        var openWheel = Ui.Outline(text["OpenLifeWheel"]);
+        openWheel.Clicked += (_, _) => Navigate(AppRoutes.LifeWheel);
+        var balanceGrid = new Grid
+        {
+            ColumnSpacing = 10,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Star }
+            }
+        };
+        balanceGrid.Add(new VerticalStackLayout { Children = { Ui.Secondary(text["LifeLevel"]), wheelLevel } }, 0, 0);
+        balanceGrid.Add(new VerticalStackLayout { Children = { Ui.Secondary(text["BalanceScore"]), balanceScore } }, 1, 0);
+        var balanceCard = Ui.Card(new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children = { Ui.Label(text["LifeWheel"], 17, true), balanceGrid, wheelAttention, balanceMessage, openWheel }
         });
 
         var capture = Action(text["CaptureThought"], AppRoutes.BrainDump, true);
@@ -199,6 +226,7 @@ public sealed class DashboardPage : ContentPage
                     morningCard,
                     eveningCard,
                     quickStartCard,
+                    performanceCard,
                     balanceCard,
                     Ui.Label(text["TodayPlan"], 20, true),
                     planSummary,

@@ -16,8 +16,11 @@ internal static class AppRoutes
     public const string Memory = "memory";
     public const string LifeGraph = "life-graph";
     public const string Reports = "reports";
+    public const string LifeWheel = "life-wheel";
     public const string AiProviders = "ai-providers";
     public const string Settings = "settings";
+    public const string Diagnostics = "diagnostics";
+    public const string Help = "help";
     public const string About = "about";
 }
 
@@ -25,22 +28,19 @@ public sealed class AppShell : Shell
 {
     private readonly Dictionary<string, FlyoutItem> _navigationItems = new(StringComparer.OrdinalIgnoreCase);
 
-    public AppShell(IServiceProvider services, LocalizationService text)
+    public AppShell(IServiceProvider services, LocalizationService text, PreferencesSettings settings)
     {
         Title = text["AppTitle"];
         FlowDirection = text.FlowDirection;
 
-#if WINDOWS
-        FlyoutBehavior = FlyoutBehavior.Locked;
-        FlyoutWidth = 270;
-#else
         FlyoutBehavior = FlyoutBehavior.Flyout;
-#endif
+        FlyoutWidth = 270;
 
         FlyoutHeader = CreateHeader(text);
         FlyoutFooter = CreateFooter(text);
 
         AddNavigationItem(AppRoutes.Dashboard, text["Dashboard"], services.GetRequiredService<DashboardPage>());
+        AddNavigationItem(AppRoutes.LifeWheel, text["LifeWheel"], services.GetRequiredService<LifeWheelPage>());
         AddNavigationItem(AppRoutes.AskZistara, text["AskZistara"], services.GetRequiredService<AskZistaraPage>());
         AddNavigationItem(AppRoutes.BrainDump, text["BrainDump"], services.GetRequiredService<BrainDumpPage>());
         AddNavigationItem(AppRoutes.Tasks, text["Tasks"], services.GetRequiredService<TasksPage>());
@@ -52,9 +52,16 @@ public sealed class AppShell : Shell
         AddNavigationItem(AppRoutes.Reports, text["Reports"], services.GetRequiredService<ReportsPage>());
         AddNavigationItem(AppRoutes.AiProviders, text["AiProviderCenter"], services.GetRequiredService<AiProviderCenterPage>());
         AddNavigationItem(AppRoutes.Settings, text["Settings"], services.GetRequiredService<SettingsPage>());
+        AddNavigationItem(AppRoutes.Diagnostics, text["Diagnostics"], services.GetRequiredService<DiagnosticsPage>());
+        AddNavigationItem(AppRoutes.Help, text["HelpAndGuide"], services.GetRequiredService<HelpPage>());
         AddNavigationItem(AppRoutes.About, text["About"], services.GetRequiredService<AboutPage>());
 
         SetNavBarIsVisible(this, true);
+
+        if (!settings.OnboardingCompleted && _navigationItems.TryGetValue(AppRoutes.LifeWheel, out var firstRun))
+        {
+            CurrentItem = firstRun;
+        }
     }
 
     public void NavigateTo(string route)
@@ -63,6 +70,11 @@ public sealed class AppShell : Shell
         {
             CurrentItem = item;
             FlyoutIsPresented = false;
+            AppDiagnostics.Write(
+                DiagnosticLevel.Information,
+                "Navigation",
+                "RouteChanged",
+                properties: new Dictionary<string, object?> { ["route"] = route });
         }
     }
 

@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LifeOS.Application.Services;
+using LifeOS.Domain.Enums;
 using LifeOS.Mobile.Services;
 using MauiApplication = Microsoft.Maui.Controls.Application;
 
@@ -13,20 +15,28 @@ public sealed partial class SettingsViewModel : BaseViewModel
     private readonly PreferencesSettings _settings;
     private readonly LocalizationService _text;
     private readonly ThemeService _theme;
+    private readonly IDiagnosticLogger _diagnostics;
+    private readonly UserProfileService _profiles;
 
     public SettingsViewModel(
         PreferencesSettings settings,
         LocalizationService text,
-        ThemeService theme)
+        ThemeService theme,
+        IDiagnosticLogger diagnostics,
+        UserProfileService profiles)
     {
         _settings = settings;
         _text = text;
         _theme = theme;
+        _diagnostics = diagnostics;
+        _profiles = profiles;
         _usePersian = text.IsPersian;
         _darkTheme = theme.IsDark;
         _aiConsent = settings.AiProcessingAllowed;
         _dailyAvailableMinutes = settings.DailyAvailableMinutes;
+        _useDailyCapacityLimit = settings.UseDailyCapacityLimit;
         _useDeviceTimeZone = settings.UseDeviceTimeZone;
+        _diagnosticLoggingEnabled = diagnostics.IsEnabled;
 
         var zones = TimeZoneInfo.GetSystemTimeZones()
             .OrderBy(x => x.BaseUtcOffset)
@@ -48,14 +58,22 @@ public sealed partial class SettingsViewModel : BaseViewModel
     [ObservableProperty] private bool _darkTheme;
     [ObservableProperty] private bool _aiConsent;
     [ObservableProperty] private int _dailyAvailableMinutes;
+    [ObservableProperty] private bool _useDailyCapacityLimit;
     [ObservableProperty] private bool _useDeviceTimeZone;
     [ObservableProperty] private TimeZoneChoice? _selectedTimeZone;
+    [ObservableProperty] private bool _diagnosticLoggingEnabled;
+    [ObservableProperty] private string _displayName = string.Empty;
+    [ObservableProperty] private string _accountTypeLabel = string.Empty;
+    [ObservableProperty] private string _profileStatus = string.Empty;
 
     partial void OnDarkThemeChanged(bool value) => _theme.Apply(value);
     partial void OnAiConsentChanged(bool value) => _settings.AiProcessingAllowed = value;
     partial void OnDailyAvailableMinutesChanged(int value) =>
         _settings.DailyAvailableMinutes = Math.Clamp(value, 15, 720);
+    partial void OnUseDailyCapacityLimitChanged(bool value) =>
+        _settings.UseDailyCapacityLimit = value;
     partial void OnUseDeviceTimeZoneChanged(bool value) => _settings.UseDeviceTimeZone = value;
+    partial void OnDiagnosticLoggingEnabledChanged(bool value) => _diagnostics.IsEnabled = value;
     partial void OnSelectedTimeZoneChanged(TimeZoneChoice? value)
     {
         if (value is not null)
@@ -63,6 +81,27 @@ public sealed partial class SettingsViewModel : BaseViewModel
             _settings.TimeZoneId = value.Id;
         }
     }
+
+
+    [RelayCommand]
+    public Task LoadAsync() => RunAsync(async () =>
+    {
+        var profile = await _profiles.GetAsync();
+        DisplayName = profile?.DisplayName ?? string.Empty;
+        AccountTypeLabel = _text["PersonalAccount"];
+        ProfileStatus = string.Empty;
+    });
+
+    [RelayCommand]
+    private Task SaveProfileAsync() => RunAsync(async () =>
+    {
+        await _profiles.SaveAsync(
+            DisplayName,
+            LocalAccountType.Personal,
+            _settings.OnboardingCompleted);
+        AccountTypeLabel = _text["PersonalAccount"];
+        ProfileStatus = _text["ProfileSaved"];
+    });
 
     [RelayCommand]
     private void ApplyLanguage()

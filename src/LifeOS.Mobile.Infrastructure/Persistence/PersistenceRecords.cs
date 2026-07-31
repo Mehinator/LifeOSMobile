@@ -215,3 +215,37 @@ public sealed class DailyCheckInRecord : RecordBase
     public string EveningReflection { get; set; } = string.Empty;
     public long? EveningCompletedAtUtcMs { get; set; }
 }
+
+[Table("LocalUserProfiles")]
+public sealed class LocalUserProfileRecord : RecordBase
+{
+    public string DisplayName { get; set; } = string.Empty;
+    public int AccountType { get; set; }
+    public bool OnboardingCompleted { get; set; }
+}
+
+[Table("LifeWheelAssessments")]
+public sealed class LifeWheelAssessmentRecord : RecordBase
+{
+    [Indexed] public string AssessmentDate { get; set; } = string.Empty;
+    [Indexed] public int Domain { get; set; }
+    public int Satisfaction { get; set; }
+    public int Importance { get; set; }
+    public int Target { get; set; }
+    public bool IsFocus { get; set; }
+}
+
+[Table("PerformanceSnapshots")]
+public sealed class PerformanceSnapshotRecord : RecordBase
+{
+    [Indexed] public string SnapshotDate { get; set; } = string.Empty;
+    public double TaskReliability { get; set; }
+    public double HabitConsistency { get; set; }
+    public double GoalMomentum { get; set; }
+    public double PlanningRealism { get; set; }
+    public double ReflectionRecovery { get; set; }
+    public double OverallScore { get; set; }
+    public int EvidenceCount { get; set; }
+    public int ActiveDays { get; set; }
+    public int Confidence { get; set; }
+}
