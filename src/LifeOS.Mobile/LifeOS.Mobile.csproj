@@ -15,7 +15,7 @@
 
     <ApplicationTitle>LifeOS AI</ApplicationTitle>
     <ApplicationId>com.makansystem.lifeos</ApplicationId>
-    <ApplicationDisplayVersion>0.1.8</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>0.2.0</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>
 
     <WindowsPackageType>None</WindowsPackageType>

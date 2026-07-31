@@ -1,6 +1,6 @@
 # LifeOS AI — Phase 1
 
-> Current package: **0.1.8**
+> Current package: **0.2.0**
 
 
 LifeOS AI is an offline-first personal life organizer built with .NET MAUI, ASP.NET Core Web API, SQLite, Clean Architecture, MVVM, dependency injection, and replaceable AI providers.
@@ -179,3 +179,20 @@ The distributable intentionally has no active `global.json`. Pinning a specific 
 ## First run
 
 On Windows, the navigation sidebar is always visible. Start with **Brain Dump**, **Tasks**, **Goals**, or **Habits**. The Dashboard intentionally does not generate an empty plan; it becomes active after at least one task or habit is created.
+
+
+## Gemini AI setup
+
+Gemini is the primary AI provider in version 0.2.0. Never hardcode a provider key in the repository or MAUI app.
+
+On Windows:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\configure-gemini.ps1
+.\scripts\run-development.ps1
+```
+
+The key is stored as the current Windows user's `GEMINI_API_KEY` environment variable. The backend exposes a secret-free status endpoint at `http://localhost:5180/api/v1/ai/status`. Enable AI processing consent in the app Settings page before testing Brain Dump, Daily Plan, and Weekly Review.
+
+See `docs/GEMINI_SETUP.md` for security and troubleshooting details.

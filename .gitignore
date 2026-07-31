@@ -8,3 +8,7 @@ obj/
 *.db3-shm
 *.db3-wal
 appsettings.Development.json
+.env
+.env.*
+secrets.json
+*.secrets.json

@@ -1,6 +1,6 @@
 # LifeOS AI — فاز اول
 
-> نسخه فعلی بسته: **0.1.8**
+> نسخه فعلی بسته: **0.2.0**
 
 
 این مخزن نسخه اولیه قابل توسعه LifeOS AI است؛ یک اپلیکیشن مدیریت زندگی با رویکرد Offline-first که با .NET MAUI، ASP.NET Core Web API، SQLite، Clean Architecture و MVVM طراحی شده است.
@@ -109,7 +109,34 @@ Android Emulator برای اتصال به API سیستم میزبان از `http
 src/LifeOS.Mobile/Services/AppServices.cs
 ```
 
-## فعال‌سازی OpenAI
+## فعال‌سازی Gemini
+
+نسخه 0.2.0 از Gemini به‌عنوان Provider اصلی استفاده می‌کند. کلید نباید داخل سورس یا `appsettings.json` قرار گیرد.
+
+در Windows از ریشه پروژه اجرا کنید:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\configure-gemini.ps1
+```
+
+سپس API و برنامه Windows را با یک دستور اجرا کنید:
+
+```powershell
+.\scripts\run-development.ps1
+```
+
+این اسکریپت ابتدا API محلی را روی `http://localhost:5180` اجرا می‌کند و پس از آماده‌شدن API، برنامه MAUI را بالا می‌آورد. برای استفاده از Gemini باید در صفحه Settings گزینه اجازه پردازش AI نیز فعال باشد.
+
+وضعیت Provider بدون نمایش کلید از این مسیر قابل بررسی است:
+
+```text
+http://localhost:5180/api/v1/ai/status
+```
+
+جزئیات امنیت و راه‌اندازی در `docs/GEMINI_SETUP.md` قرار دارد.
+
+## فعال‌سازی OpenAI به‌عنوان Provider دوم
 
 API بدون کلید هم با Provider محلی کار می‌کند. برای فعال‌سازی OpenAI:
 
@@ -150,6 +177,14 @@ dotnet user-secrets set "OpenAI:Model" "YOUR_SUPPORTED_MODEL" --project src/Life
 ## نکته سازگاری SDK و Workload
 
 نسخه توزیعی عمداً فایل فعال `global.json` ندارد. قفل‌کردن `workloadVersion` به یک نسخه مشخص می‌تواند روی سیستم دیگری باعث خطای SDK Resolver شود. فایل `global.json.example` فقط برای قفل اختیاری SDK ارائه شده و نباید بدون هماهنگی محیط CI/Development شامل `workloadVersion` شود.
+
+## ترتیب Providerهای هوش مصنوعی
+
+1. Gemini
+2. OpenAI در صورت پیکربندی جداگانه
+3. Rule-based local fallback
+
+اگر Backend اجرا نباشد، کلید تنظیم نشده باشد یا سرویس خارجی خطا بدهد، مدیریت Task/Goal/Habit از کار نمی‌افتد و پیشنهادها به حالت محلی برمی‌گردند.
 
 ## اجرای اولیه
 

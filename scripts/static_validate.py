@@ -71,8 +71,10 @@ for project in ROOT.rglob("*.csproj"):
     project_tree = ET.parse(project)
     for reference in project_tree.findall(".//ProjectReference"):
         include = reference.attrib.get("Include")
-        if include and not (project.parent / include).resolve().exists():
-            error(f"Missing ProjectReference in {project.relative_to(ROOT)}: {include}")
+        if include:
+            normalized_include = include.replace("\\", "/")
+            if not (project.parent / normalized_include).resolve().exists():
+                error(f"Missing ProjectReference in {project.relative_to(ROOT)}: {include}")
 
 solution_text = (ROOT / "LifeOS.sln").read_text(encoding="utf-8")
 for project_path in re.findall(r'Project\("[^"]+"\) = "[^"]+", "([^"]+\.csproj)"', solution_text):

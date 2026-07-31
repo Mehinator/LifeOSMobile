@@ -41,3 +41,20 @@ Goal and habit collections are each limited to 100 entries, and the week end mus
 - Development OpenAPI document: `/openapi/v1.json`.
 - Provider failure automatically falls back to deterministic output.
 - Provider API keys remain on the server.
+
+
+## `GET /ai/status`
+
+Returns provider readiness without returning API keys. The response reports whether Gemini and OpenAI are enabled/configured, the selected model names, and whether local fallback is available.
+
+## Gemini provider
+
+The primary provider calls the official Gemini Interactions endpoint with `response_format.mime_type` set to `application/json` and the operation JSON schema supplied in `response_format.schema`.
+
+Provider order:
+
+1. Gemini
+2. OpenAI when configured
+3. Rule-based local fallback
+
+Gemini reads its key from `GEMINI_API_KEY`, `GOOGLE_API_KEY`, or normal ASP.NET Core `Gemini:ApiKey` configuration. Keys must never be stored in the mobile application.

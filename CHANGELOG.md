@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 - Gemini AI integration
+
+- Added `GeminiAiProvider` using the official Gemini Interactions REST API.
+- Added structured JSON output for Brain Dump classification, Daily Planner, and Weekly Review.
+- Gemini is now the primary provider, followed by optional OpenAI and the local rule-based fallback.
+- Added environment-variable key support through `GEMINI_API_KEY` and `GOOGLE_API_KEY`.
+- Added `/api/v1/ai/status` without exposing secrets.
+- Added secure Windows configuration, removal, and combined API/app startup scripts.
+- Added a provider-level test with a fake HTTP handler.
+- No API key is stored in source code, ZIP files, or mobile binaries.
+
 ## 0.1.8 - NuGet portability fix
 
 - Removed Central Package Management (`Directory.Packages.props`).

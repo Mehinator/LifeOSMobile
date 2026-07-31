@@ -1,5 +1,9 @@
 using LifeOS.Api.Infrastructure.Ai;
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
 using LifeOS.Contracts;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace LifeOS.Application.Tests;
@@ -105,6 +109,55 @@ public sealed class AiGatewayTests
         Assert.Equal(2, result.Items.Count(x => x.ItemType == "RecommendedTask"));
     }
 
+
+    [Fact]
+    public async Task Gemini_provider_sends_structured_schema_and_parses_output_text()
+    {
+        string? capturedApiKey = null;
+        string? capturedBody = null;
+        var handler = new StubHttpMessageHandler(async request =>
+        {
+            capturedApiKey = request.Headers.TryGetValues("x-goog-api-key", out var values)
+                ? values.Single()
+                : null;
+            capturedBody = await request.Content!.ReadAsStringAsync();
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """{"output_text":"{\"type\":\"Task\",\"title\":\"Renew passport\",\"description\":null,\"priority\":\"High\",\"lifeArea\":\"PersonalDevelopment\",\"confidence\":0.92,\"provider\":\"gemini\"}"}""",
+                    Encoding.UTF8,
+                    "application/json")
+            };
+        });
+        var client = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/")
+        };
+        var provider = new GeminiAiProvider(client, Options.Create(new GeminiOptions
+        {
+            Enabled = true,
+            ApiKey = "test-key",
+            Model = "gemini-test-model"
+        }));
+        var prompt = new AiPrompt<BrainDumpClassificationResponse>(
+            "brain_dump_classification",
+            "Classify the entry.",
+            "{\"text\":\"Renew passport\"}",
+            JsonNode.Parse("""{"type":"object"}""")!.AsObject(),
+            () => throw new InvalidOperationException("Fallback should not run."));
+
+        var result = await provider.GenerateAsync(prompt, CancellationToken.None);
+
+        Assert.Equal("test-key", capturedApiKey);
+        Assert.NotNull(capturedBody);
+        Assert.Contains("gemini-test-model", capturedBody, StringComparison.Ordinal);
+        Assert.Contains("response_format", capturedBody, StringComparison.Ordinal);
+        Assert.Equal("Renew passport", result.Value.Title);
+        Assert.Equal("gemini", result.Provider);
+        Assert.True(result.IsAiGenerated);
+    }
+
     private sealed class StubProvider(Func<Type, object> responseFactory) : IAiProvider
     {
         public Task<AiProviderResult<T>> GenerateAsync<T>(AiPrompt<T> prompt, CancellationToken ct)
@@ -114,4 +167,17 @@ public sealed class AiGatewayTests
             return Task.FromResult(new AiProviderResult<T>(value, "stub", true));
         }
     }
+
+    private sealed class StubHttpMessageHandler(
+        Func<HttpRequestMessage, Task<HttpResponseMessage>> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return responder(request);
+        }
+    }
+
 }
