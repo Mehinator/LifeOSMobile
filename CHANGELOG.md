@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.4 - Conversational memory and interactive Life Graph
+
+- Clarified Life Wheel inputs: three-month importance is a priority weight, while the target is the desired end-of-period level.
+- Prevented a Life Wheel target from being lower than the current satisfaction level and added a domain test for the invariant.
+- Replaced generic local chat fallback responses with contextual follow-up questions for fatigue, commuting, planning, and general conversation.
+- Made local-fallback status explicit when the provider denies access, reaches quota, is unconfigured, or is unavailable.
+- Changed chat memory capture so transient feelings and events request one clarifying detail before saving.
+- Structured saved memories into a concise title, source text, and conversation-derived summary instead of copying the sentence as the title.
+- Rebuilt Life Graph layout with separated numbered nodes, click-to-inspect details, pan, pinch/button zoom, reset, selection highlighting, and in-graph relationship creation.
+- Synchronized Windows and MAUI application version metadata to 0.3.4.
+
 ## 0.3.3 - Life Wheel, performance scoring, memory and task workflow
 
 - Added a first-run Life Wheel assessment across eight life domains with current, importance, target, and focus values.

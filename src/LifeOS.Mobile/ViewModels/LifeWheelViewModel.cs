@@ -20,29 +20,47 @@ public sealed class LifeWheelDomainInput : INotifyPropertyChanged
     {
         Domain = domain;
         Title = title;
-        _satisfaction = satisfaction;
-        _importance = importance;
-        _target = target;
+        _satisfaction = Math.Clamp(satisfaction, 0, 10);
+        _importance = Math.Clamp(importance, 0, 10);
+        _target = Math.Clamp(Math.Max(target, _satisfaction), 0, 10);
         _isFocus = isFocus;
     }
 
     public LifeWheelDomain Domain { get; }
     public string Title { get; }
-    public int Satisfaction { get => _satisfaction; set => Set(ref _satisfaction, Math.Clamp(value, 0, 10)); }
+    public int Satisfaction
+    {
+        get => _satisfaction;
+        set
+        {
+            var normalized = Math.Clamp(value, 0, 10);
+            if (!Set(ref _satisfaction, normalized))
+            {
+                return;
+            }
+
+            if (_target < normalized)
+            {
+                Set(ref _target, normalized, nameof(Target));
+            }
+        }
+    }
+
     public int Importance { get => _importance; set => Set(ref _importance, Math.Clamp(value, 0, 10)); }
-    public int Target { get => _target; set => Set(ref _target, Math.Clamp(value, 0, 10)); }
+    public int Target { get => _target; set => Set(ref _target, Math.Clamp(Math.Max(value, Satisfaction), 0, 10)); }
     public bool IsFocus { get => _isFocus; set => Set(ref _isFocus, value); }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    private void Set<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
+    private bool Set<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value))
         {
-            return;
+            return false;
         }
         field = value;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        return true;
     }
 }
 
@@ -98,6 +116,11 @@ public sealed partial class LifeWheelViewModel(
             {
                 item.IsFocus = true;
             }
+        }
+
+        foreach (var item in Domains)
+        {
+            item.Target = Math.Max(item.Target, item.Satisfaction);
         }
 
         var summary = await wheel.SaveAsync(Domains.Select(x =>

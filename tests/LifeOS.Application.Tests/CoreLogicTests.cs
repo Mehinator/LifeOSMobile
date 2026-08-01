@@ -197,4 +197,20 @@ public sealed class CoreLogicTests
         Assert.Equal(LifeWheelDomain.HealthEnergy, summary.AttentionDomain);
     }
 
+    [Fact]
+    public void Life_wheel_target_cannot_be_lower_than_current_satisfaction()
+    {
+        var assessment = new LifeWheelAssessment(
+            new DateOnly(2026, 8, 1),
+            LifeWheelDomain.HealthEnergy,
+            satisfaction: 8,
+            importance: 4,
+            target: 3,
+            isFocus: false,
+            now: DateTimeOffset.UtcNow);
+
+        Assert.Equal(8, assessment.Target);
+        Assert.Equal(4, assessment.Importance);
+    }
+
 }

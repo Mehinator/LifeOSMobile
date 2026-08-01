@@ -67,7 +67,7 @@ public sealed class LifeWheelAssessment : Entity
         Domain = domain;
         Satisfaction = Math.Clamp(satisfaction, 0, 10);
         Importance = Math.Clamp(importance, 0, 10);
-        Target = Math.Clamp(target, 0, 10);
+        Target = Math.Clamp(Math.Max(target, Satisfaction), 0, 10);
         IsFocus = isFocus;
         SetAudit(now, now, null);
     }
@@ -96,7 +96,7 @@ public sealed class LifeWheelAssessment : Entity
             Domain = domain,
             Satisfaction = satisfaction,
             Importance = importance,
-            Target = target,
+            Target = Math.Clamp(Math.Max(target, satisfaction), 0, 10),
             IsFocus = isFocus
         };
         assessment.SetAudit(createdAtUtc, updatedAtUtc, null);

@@ -21,8 +21,23 @@ public sealed partial class AskZistaraViewModel(
     MemoryService memoryService,
     LifeContextService lifeContext,
     LocalizationService text,
+    IAiRuntimeStatus aiStatus,
     IClock clock) : BaseViewModel
 {
+    private sealed record PendingMemoryCapture(
+        string SourceText,
+        MemoryProposal? Proposal,
+        DateTimeOffset StartedAtUtc);
+
+    private sealed record StructuredMemory(
+        string Title,
+        string OriginalText,
+        string Summary,
+        MemoryKind Kind,
+        MemoryScope Scope,
+        DateTimeOffset? OccurredAtUtc,
+        DateTimeOffset? ValidUntilUtc);
+
     public ObservableCollection<AssistantChatMessage> Messages { get; } = new();
 
     [ObservableProperty] private string _message = string.Empty;
@@ -30,7 +45,9 @@ public sealed partial class AskZistaraViewModel(
     [ObservableProperty] private string _proposalTitle = string.Empty;
     [ObservableProperty] private string _proposalSummary = string.Empty;
     [ObservableProperty] private bool _hasMemoryProposal;
+    [ObservableProperty] private bool _isWaitingForMemoryDetail;
     private MemoryProposal? _pendingProposal;
+    private PendingMemoryCapture? _pendingCapture;
 
     [RelayCommand]
     private Task SendAsync() => RunAsync(async () =>
@@ -41,13 +58,21 @@ public sealed partial class AskZistaraViewModel(
             return;
         }
 
-        var explicitSaveRequested = IsExplicitSaveRequest(value);
         var recentUserContext = string.Join(Environment.NewLine, Messages
             .Where(x => x.IsUser)
             .TakeLast(3)
             .Select(x => x.Text));
         Messages.Add(new AssistantChatMessage(value, true, string.Empty, string.Empty, clock.LocalNow));
         Message = string.Empty;
+
+        if (_pendingCapture is not null)
+        {
+            await CompletePendingCaptureAsync(value);
+            lifeContext.MarkMeaningfulActivity();
+            return;
+        }
+
+        var explicitSaveRequested = IsExplicitSaveRequest(value);
         var context = await contextBuilder.BuildAsync();
         var conversation = Messages
             .Take(Math.Max(0, Messages.Count - 1))
@@ -57,28 +82,20 @@ public sealed partial class AskZistaraViewModel(
                 x.Text))
             .ToArray();
         context = context with { Conversation = conversation };
-        var advice = await assistant.AskAsync(context, value, text.Language, CancellationToken.None);
-        Messages.Add(new AssistantChatMessage(
-            advice.Message,
-            false,
-            advice.Provider,
-            advice.EvidenceSummary,
-            clock.LocalNow));
 
+        var advice = await assistant.AskAsync(context, value, text.Language, CancellationToken.None);
         if (explicitSaveRequested)
         {
-            await SaveExplicitTextAsync(value, advice.ProposedMemory, recentUserContext);
-            _pendingProposal = null;
-            HasMemoryProposal = false;
-            ProposalTitle = string.Empty;
-            ProposalSummary = string.Empty;
-            ProviderStatus = text["MemorySavedDirectly"];
+            await BeginMemoryCaptureAsync(value, advice.ProposedMemory, recentUserContext);
+            ClearProposal();
         }
         else
         {
-            ProviderStatus = advice.IsAiGenerated
-                ? $"{text["GeneratedBy"]}: {advice.Provider}"
-                : text["GeneratedLocally"];
+            AddAssistantMessage(
+                advice.Message,
+                advice.IsAiGenerated ? advice.Provider : text["LocalResponse"],
+                advice.EvidenceSummary);
+            ProviderStatus = BuildProviderStatus(advice);
             _pendingProposal = advice.ProposedMemory;
             HasMemoryProposal = _pendingProposal is not null;
             ProposalTitle = _pendingProposal?.Title ?? string.Empty;
@@ -95,8 +112,8 @@ public sealed partial class AskZistaraViewModel(
         {
             return;
         }
-        await SaveExplicitTextAsync(message.Text, null, null);
-        ProviderStatus = text["MemorySavedDirectly"];
+
+        await BeginMemoryCaptureAsync(message.Text, null, null);
         lifeContext.MarkMeaningfulActivity();
     });
 
@@ -108,41 +125,259 @@ public sealed partial class AskZistaraViewModel(
             return;
         }
         var memory = await memoryService.SaveProposalAsync(_pendingProposal);
-        AppDiagnostics.Write(
-            DiagnosticLevel.Information,
-            "Memory",
-            "MemoryCreated",
-            properties: new Dictionary<string, object?>
-            {
-                ["memoryId"] = memory.Id,
-                ["source"] = "ConfirmedAiProposal"
-            });
-        _pendingProposal = null;
-        HasMemoryProposal = false;
-        ProposalTitle = string.Empty;
-        ProposalSummary = string.Empty;
+        LogMemoryCreated(memory.Id, "ConfirmedAiProposal");
+        ClearProposal();
         ProviderStatus = text["MemorySavedAfterConfirmation"];
+        AddAssistantMessage(
+            string.Format(text["MemorySavedWithTitle"], memory.Title),
+            text["ZistaraMemory"],
+            string.Empty);
         lifeContext.MarkMeaningfulActivity();
     });
 
     [RelayCommand]
-    private void RejectMemoryProposal()
-    {
-        _pendingProposal = null;
-        HasMemoryProposal = false;
-        ProposalTitle = string.Empty;
-        ProposalSummary = string.Empty;
-    }
+    private void RejectMemoryProposal() => ClearProposal();
 
     [RelayCommand]
     private void ClearConversation()
     {
         Messages.Clear();
-        RejectMemoryProposal();
+        ClearProposal();
+        _pendingCapture = null;
+        IsWaitingForMemoryDetail = false;
         ProviderStatus = string.Empty;
     }
 
-    private async Task SaveExplicitTextAsync(string value, MemoryProposal? proposal, string? fallbackContext)
+    private async Task BeginMemoryCaptureAsync(
+        string value,
+        MemoryProposal? proposal,
+        string? fallbackContext)
+    {
+        var clean = ResolveMemorySource(value, proposal, fallbackContext);
+        if (NeedsClarification(clean))
+        {
+            _pendingCapture = new PendingMemoryCapture(clean, proposal, clock.UtcNow);
+            IsWaitingForMemoryDetail = true;
+            ProviderStatus = text["MemoryAwaitingDetail"];
+            AddAssistantMessage(
+                BuildClarificationQuestion(clean),
+                text["ZistaraMemory"],
+                text["MemoryNotSavedYet"]);
+            return;
+        }
+
+        var structured = BuildStructuredMemory(clean, null, proposal);
+        var memory = await SaveStructuredMemoryAsync(structured, "ExplicitChatInstruction");
+        ProviderStatus = text["MemorySavedDirectly"];
+        AddAssistantMessage(
+            string.Format(text["MemorySavedWithTitle"], memory.Title),
+            text["ZistaraMemory"],
+            string.Empty);
+    }
+
+    private async Task CompletePendingCaptureAsync(string detail)
+    {
+        var capture = _pendingCapture;
+        if (capture is null)
+        {
+            return;
+        }
+
+        if (IsCancelCapture(detail))
+        {
+            _pendingCapture = null;
+            IsWaitingForMemoryDetail = false;
+            ProviderStatus = text["MemoryCaptureCancelled"];
+            AddAssistantMessage(text["MemoryCaptureCancelled"], text["ZistaraMemory"], string.Empty);
+            return;
+        }
+
+        _pendingCapture = null;
+        IsWaitingForMemoryDetail = false;
+        var structured = BuildStructuredMemory(capture.SourceText, detail, capture.Proposal);
+        var memory = await SaveStructuredMemoryAsync(structured, "ClarifiedChatMemory");
+        ProviderStatus = text["MemorySavedAfterDetail"];
+        AddAssistantMessage(
+            string.Format(text["MemorySavedWithTitle"], memory.Title),
+            text["ZistaraMemory"],
+            text["MemorySavedFromConversation"]);
+    }
+
+    private async Task<LifeOS.Domain.Entities.MemoryNode> SaveStructuredMemoryAsync(
+        StructuredMemory structured,
+        string source)
+    {
+        var memory = await memoryService.CreateExplicitAsync(
+            structured.Title,
+            structured.OriginalText,
+            structured.Summary,
+            structured.Kind,
+            structured.Scope,
+            MemorySensitivity.Private,
+            4,
+            structured.OccurredAtUtc,
+            structured.ValidUntilUtc);
+        LogMemoryCreated(memory.Id, source);
+        return memory;
+    }
+
+    private StructuredMemory BuildStructuredMemory(
+        string clean,
+        string? detail,
+        MemoryProposal? proposal)
+    {
+        var normalizedDetail = string.IsNullOrWhiteSpace(detail) ? null : detail.Trim();
+        var title = string.IsNullOrWhiteSpace(proposal?.Title)
+            ? BuildMemoryTitle(clean)
+            : proposal!.Title.Trim();
+        var summary = normalizedDetail is not null
+            ? BuildClarifiedSummary(clean, normalizedDetail)
+            : string.IsNullOrWhiteSpace(proposal?.Summary)
+                ? BuildMemorySummary(clean)
+                : proposal!.Summary.Trim();
+        var original = normalizedDetail is null
+            ? clean
+            : $"{clean}{Environment.NewLine}{text["MemoryDetailLabel"]}: {normalizedDetail}";
+        var kind = proposal?.Kind ?? InferMemoryKind(clean);
+        DateTimeOffset? occurredAt = IsEventLike(clean) ? clock.UtcNow : null;
+
+        return new StructuredMemory(
+            Limit(title, 120),
+            Limit(original, 1400),
+            Limit(summary, 700),
+            kind,
+            proposal?.Scope ?? MemoryScope.LongTerm,
+            occurredAt,
+            proposal?.ValidUntilUtc);
+    }
+
+    private string BuildMemoryTitle(string clean)
+    {
+        var normalized = clean.ToLowerInvariant();
+        if (ContainsAny(normalized, "خسته", "فرسوده", "بی‌حال", "tired", "exhausted"))
+        {
+            return ContainsAny(normalized, "عصر", "evening", "afternoon")
+                ? text["MemoryTitleEveningFatigue"]
+                : text["MemoryTitleFatigue"];
+        }
+        if (ContainsAny(normalized, "استرس", "نگران", "اضطراب", "stress", "anxious", "worried"))
+        {
+            return text["MemoryTitleStress"];
+        }
+        if (ContainsAny(normalized, "صبح", "morning") && ContainsAny(normalized, "تمرکز", "focus"))
+        {
+            return text["MemoryTitleMorningFocus"];
+        }
+        if (ContainsAny(normalized, "از سر کار", "محل کار", "work") && ContainsAny(normalized, "خونه", "خانه", "home"))
+        {
+            return text["MemoryTitleWorkReturn"];
+        }
+
+        var words = clean
+            .Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Take(8)
+            .ToArray();
+        var compact = string.Join(" ", words).Trim(' ', '.', '،', ',', ':', ';');
+        return string.IsNullOrWhiteSpace(compact) ? text["MemoryKindMemory"] : compact;
+    }
+
+    private string BuildMemorySummary(string clean)
+    {
+        var normalized = clean.Trim().TrimEnd('.', '!', '؟', '?');
+        return text.IsPersian
+            ? $"کاربر بیان کرده است: {normalized}."
+            : $"The user stated: {normalized}.";
+    }
+
+    private string BuildClarifiedSummary(string clean, string detail)
+    {
+        var normalized = clean.Trim().TrimEnd('.', '!', '؟', '?');
+        return text.IsPersian
+            ? $"{normalized}. علت یا زمینه‌ای که کاربر ثبت کرده است: {detail.Trim().TrimEnd('.', '!', '؟', '?')}."
+            : $"{normalized}. The cause or context recorded by the user was: {detail.Trim().TrimEnd('.', '!', '?')}.";
+    }
+
+    private string BuildClarificationQuestion(string clean)
+    {
+        var normalized = clean.ToLowerInvariant();
+        if (ContainsAny(normalized, "خسته", "فرسوده", "بی‌حال", "tired", "exhausted"))
+        {
+            return text["MemoryAskFatigueReason"];
+        }
+        if (ContainsAny(normalized, "استرس", "نگران", "اضطراب", "stress", "anxious", "worried"))
+        {
+            return text["MemoryAskStressContext"];
+        }
+        return text["MemoryAskContext"];
+    }
+
+    private string BuildProviderStatus(AssistantAdvice advice)
+    {
+        if (advice.IsAiGenerated)
+        {
+            return $"{text["GeneratedBy"]}: {advice.Provider}";
+        }
+
+        var error = aiStatus.Current.LastError.ToLowerInvariant();
+        if (ContainsAny(error, "quota", "rate limit", "429", "سهمیه"))
+        {
+            return text["LocalFallbackQuota"];
+        }
+        if (ContainsAny(error, "denied access", "forbidden", "403", "دسترسی"))
+        {
+            return text["LocalFallbackAccess"];
+        }
+        if (ContainsAny(error, "not configured", "consent is disabled"))
+        {
+            return text["LocalFallbackNotConfigured"];
+        }
+        return text["LocalFallbackUnavailable"];
+    }
+
+    private static bool NeedsClarification(string value)
+    {
+        var normalized = value.ToLowerInvariant();
+        var isState = ContainsAny(
+            normalized,
+            "خسته", "فرسوده", "بی‌حال", "استرس", "نگران", "اضطراب", "غمگین", "عصبانی", "بی‌حوصله",
+            "tired", "exhausted", "stressed", "anxious", "sad", "angry", "low energy");
+        var alreadyExplained = ContainsAny(
+            normalized,
+            "چون", "به دلیل", "علتش", "دلیلش", "because", "due to", "reason was");
+        return isState && !alreadyExplained;
+    }
+
+    private static bool IsEventLike(string value)
+    {
+        var normalized = value.ToLowerInvariant();
+        return ContainsAny(
+            normalized,
+            "امروز", "دیشب", "دیروز", "صبح", "ظهر", "عصر", "امشب", "الان", "ساعت",
+            "today", "yesterday", "last night", "this morning", "this evening", "now", "at ");
+    }
+
+    private static MemoryKind InferMemoryKind(string value)
+    {
+        var normalized = value.ToLowerInvariant();
+        if (IsEventLike(value) || ContainsAny(normalized, "خسته", "استرس", "نگران", "tired", "stressed"))
+        {
+            return MemoryKind.Event;
+        }
+        if (ContainsAny(normalized, "ترجیح", "دوست دارم", "بهتر تمرکز", "prefer", "focus better"))
+        {
+            return MemoryKind.Preference;
+        }
+        if (ContainsAny(normalized, "تصمیم گرفتم", "تصمیم", "decided", "decision"))
+        {
+            return MemoryKind.Decision;
+        }
+        return MemoryKind.Memory;
+    }
+
+    private string ResolveMemorySource(
+        string value,
+        MemoryProposal? proposal,
+        string? fallbackContext)
     {
         var clean = StripSaveInstruction(value);
         if (string.IsNullOrWhiteSpace(clean) || IsGenericReference(clean))
@@ -153,30 +388,37 @@ public sealed partial class AskZistaraViewModel(
                     ? fallbackContext.Trim()
                     : value.Trim();
         }
-        var title = proposal?.Title;
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            title = clean.Length <= 80 ? clean : $"{clean[..77]}...";
-        }
-        var summary = string.IsNullOrWhiteSpace(proposal?.Summary) ? clean : proposal!.Summary;
-        var memory = await memoryService.CreateExplicitAsync(
-            title,
-            clean,
-            summary,
-            proposal?.Kind ?? MemoryKind.Memory,
-            proposal?.Scope ?? MemoryScope.LongTerm,
-            MemorySensitivity.Private,
-            4,
-            null,
-            proposal?.ValidUntilUtc);
+        return clean;
+    }
+
+    private void AddAssistantMessage(string message, string provider, string evidence)
+    {
+        Messages.Add(new AssistantChatMessage(
+            message,
+            false,
+            provider,
+            evidence,
+            clock.LocalNow));
+    }
+
+    private void ClearProposal()
+    {
+        _pendingProposal = null;
+        HasMemoryProposal = false;
+        ProposalTitle = string.Empty;
+        ProposalSummary = string.Empty;
+    }
+
+    private static void LogMemoryCreated(Guid id, string source)
+    {
         AppDiagnostics.Write(
             DiagnosticLevel.Information,
             "Memory",
             "MemoryCreated",
             properties: new Dictionary<string, object?>
             {
-                ["memoryId"] = memory.Id,
-                ["source"] = "ExplicitChatInstruction"
+                ["memoryId"] = id,
+                ["source"] = source
             });
     }
 
@@ -200,6 +442,12 @@ public sealed partial class AskZistaraViewModel(
         }.Any(normalized.Contains);
     }
 
+    private static bool IsCancelCapture(string value)
+    {
+        var normalized = value.Trim().ToLowerInvariant();
+        return normalized is "لغو" or "بیخیال" or "بی‌خیال" or "cancel" or "never mind";
+    }
+
     private static string StripSaveInstruction(string value)
     {
         var result = value.Trim();
@@ -214,4 +462,10 @@ public sealed partial class AskZistaraViewModel(
         }
         return result;
     }
+
+    private static bool ContainsAny(string textValue, params string[] values) =>
+        values.Any(textValue.Contains);
+
+    private static string Limit(string value, int max) =>
+        value.Length <= max ? value : value[..max];
 }

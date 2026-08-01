@@ -77,7 +77,15 @@ public sealed class LifeWheelPage : ContentPage
                         }
                     }),
                     summary,
-                    Ui.Card(_canvas),
+                    Ui.Card(new VerticalStackLayout
+                    {
+                        Spacing = 6,
+                        Children =
+                        {
+                            Ui.Secondary(text["LifeWheelLegend"], 11),
+                            _canvas
+                        }
+                    }),
                     Ui.Label(text["LifeWheelAssessment"], 20, true),
                     list,
                     save,

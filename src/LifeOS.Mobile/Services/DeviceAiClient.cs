@@ -623,16 +623,50 @@ public sealed class DeviceAiClient(
     private static AssistantAdvice LocalAssistant(AssistantContext context, string message, string language)
     {
         var fa = language.StartsWith("fa", StringComparison.OrdinalIgnoreCase);
-        var openMinutes = context.Tasks.Sum(x => x.EstimatedMinutes);
-        var response = context.HasCapacityLimit
-            ? (fa
-                ? $"پیامت ثبت شد. سقف برنامه امروز {context.DailyAvailableMinutes} دقیقه است و پس از برنامه فعلی {context.RemainingCapacityMinutes} دقیقه باقی مانده. {context.Tasks.Count} کار باز با مجموع تقریبی {openMinutes} دقیقه و {context.Goals.Count} هدف فعال داری."
-                : $"Your message was received. Today's configured cap is {context.DailyAvailableMinutes} minutes, with {context.RemainingCapacityMinutes} minutes remaining after the current plan. You have {context.Tasks.Count} open tasks totaling about {openMinutes} minutes and {context.Goals.Count} active goals.")
-            : (fa
-                ? $"پیامت ثبت شد. {context.Tasks.Count} کار باز و {context.Goals.Count} هدف فعال در برنامه ثبت شده است. برای پیشنهاد ساعت دقیق، بازه‌های آزاد را صریح بگو."
-                : $"Your message was received. The app currently has {context.Tasks.Count} open tasks and {context.Goals.Count} active goals. Tell me your free windows when you want exact clock-slot suggestions.");
-        return new AssistantAdvice(response, "Local rules", false,
-            fa ? "داده‌های محلی برنامه؛ بدون استنتاج تأییدنشده" : "Local app data; no unconfirmed inference",
+        var normalized = message.Trim().ToLowerInvariant();
+        string response;
+
+        if (ContainsAny(normalized, "خسته", "فرسوده", "بی‌حال", "انرژی ندارم", "tired", "exhausted", "low energy"))
+        {
+            response = fa
+                ? "متوجه شدم امروز احساس خستگی داشتی. برای اینکه درست بفهمم و اگر خواستی در حافظه ثبتش کنم، علتش بیشتر فشار کار بود، کم‌خوابی، مسیر برگشت یا چیز دیگری؟"
+                : "I understand that you felt tired today. To understand it accurately and save it only if you choose, was it mainly work pressure, lack of sleep, the commute, or something else?";
+        }
+        else if (ContainsAny(normalized, "میام خونه", "می‌رسم خونه", "میرسم خونه", "میام خانه", "از سر کار", "coming home", "get home", "leaving work"))
+        {
+            response = fa
+                ? "متوجه شدم که در مسیر برگشت از کار به خانه هستی. بعد از رسیدن بیشتر به استراحت نیاز داری یا می‌خواهی یک کار سبک هم برای امشب انتخاب کنیم؟"
+                : "I understand that you are on your way home from work. After you arrive, do you mainly need rest, or should we choose one light task for tonight?";
+        }
+        else if (ContainsAny(normalized, "برنامه", "کارها", "چه کار کنم", "امروز چی", "plan", "tasks", "what should i do"))
+        {
+            var openMinutes = context.Tasks.Sum(x => x.EstimatedMinutes);
+            response = context.HasCapacityLimit
+                ? (fa
+                    ? $"برای برنامه‌ریزی، {context.Tasks.Count} کار باز با مجموع تقریبی {openMinutes} دقیقه داری و سقف اختیاری امروز {context.DailyAvailableMinutes} دقیقه است. بازه آزاد و سطح انرژی‌ات را بگو تا برنامه واقع‌بینانه بچینیم."
+                    : $"For planning, you have {context.Tasks.Count} open tasks totaling about {openMinutes} minutes, and today's optional cap is {context.DailyAvailableMinutes} minutes. Tell me your free window and energy level so we can build a realistic plan.")
+                : (fa
+                    ? $"برای برنامه‌ریزی، {context.Tasks.Count} کار باز داری. بازه آزاد و سطح انرژی‌ات را بگو تا بدون ساختن محدودیت فرضی، یک برنامه سبک یا کامل پیشنهاد بدهم."
+                    : $"For planning, you have {context.Tasks.Count} open tasks. Tell me your free window and energy level so I can suggest a light or full plan without inventing a time limit.");
+        }
+        else if (ContainsAny(normalized, "سلام", "خوبی", "hello", "hi "))
+        {
+            response = fa
+                ? "سلام. امروز دوست داری درباره وضعیتت حرف بزنیم، برنامه‌ات را مرتب کنیم یا چیزی را دقیق در حافظه ثبت کنیم؟"
+                : "Hello. Would you like to talk about how you are doing, organize your plan, or record something accurately in memory?";
+        }
+        else
+        {
+            response = fa
+                ? "متوجه شدم. دوست داری درباره‌اش بیشتر صحبت کنیم، آن را به حافظه بسپاریم، یا بر اساسش یک اقدام مشخص بسازیم؟"
+                : "I understand. Would you like to discuss it further, save it to memory, or turn it into a specific action?";
+        }
+
+        return new AssistantAdvice(
+            response,
+            "Local rules",
+            false,
+            fa ? "پاسخ محلی مکالمه‌ای؛ بدون ادعای ذخیره یا استنتاج تأییدنشده" : "Conversational local response; no claim of saving or unconfirmed inference",
             null);
     }
 
