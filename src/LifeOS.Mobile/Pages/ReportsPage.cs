@@ -21,8 +21,16 @@ public sealed class ReportsPage : ContentPage
             return label;
         }
 
+        var periodPicker = Ui.Picker(
+            text["ReportPeriodSummary"],
+            [text["DailyReport"], text["WeeklyReport"], text["MonthlyReport"]],
+            nameof(ReportsViewModel.SelectedPeriodIndex));
+        var range = Ui.Secondary(string.Empty, 12);
+        range.SetBinding(Label.TextProperty, nameof(ReportsViewModel.PeriodRange));
+
         var generate = Ui.Primary(text["GenerateReview"]);
         generate.Command = vm.GenerateReviewCommand;
+        generate.SetBinding(IsVisibleProperty, nameof(ReportsViewModel.ShowWeeklyGenerate));
         generate.SetBinding(IsEnabledProperty, new Binding(nameof(ReportsViewModel.IsBusy), converter: new InverseBoolConverter()));
         var busy = new ActivityIndicator();
         busy.SetDynamicResource(ActivityIndicator.ColorProperty, "PrimaryColor");
@@ -77,7 +85,7 @@ public sealed class ReportsPage : ContentPage
         var reviewSource = Ui.Secondary(string.Empty, 11);
         reviewSource.SetBinding(Label.TextProperty, nameof(ReportsViewModel.ReviewSource));
 
-        var weeklyMetrics = new Grid
+        var periodMetrics = new Grid
         {
             ColumnSpacing = 8,
             ColumnDefinitions =
@@ -87,9 +95,9 @@ public sealed class ReportsPage : ContentPage
                 new ColumnDefinition { Width = GridLength.Star }
             }
         };
-        weeklyMetrics.Add(Metric(text["CompletedTasks"], Bound(nameof(ReportsViewModel.CompletedTasks))), 0, 0);
-        weeklyMetrics.Add(Metric(text["MissedActivities"], Bound(nameof(ReportsViewModel.MissedActivities))), 1, 0);
-        weeklyMetrics.Add(Metric(text["Consistency"], Bound(nameof(ReportsViewModel.HabitConsistency))), 2, 0);
+        periodMetrics.Add(Metric(text["CompletedTasks"], Bound(nameof(ReportsViewModel.CompletedTasks))), 0, 0);
+        periodMetrics.Add(Metric(text["MissedActivities"], Bound(nameof(ReportsViewModel.MissedActivities))), 1, 0);
+        periodMetrics.Add(Metric(text["Consistency"], Bound(nameof(ReportsViewModel.HabitConsistency))), 2, 0);
 
         Content = new ScrollView
         {
@@ -117,18 +125,17 @@ public sealed class ReportsPage : ContentPage
                     performanceGrid,
                     Ui.Label(text["LifeWheel"], 22, true),
                     Ui.Card(new VerticalStackLayout { Spacing = 8, Children = { wheelGrid, openWheel } }),
-                    Ui.Label(text["WeeklyReview"], 22, true),
+                    Ui.Label(text["ReportPeriodSummary"], 22, true),
+                    Ui.Card(new VerticalStackLayout { Spacing = 8, Children = { periodPicker, range, periodMetrics } }),
                     generate,
                     busy,
                     generationStatus,
                     reviewSource,
-                    Ui.Card(weeklyMetrics),
                     Ui.Label(text["GoalProgress"], 18, true),
                     Ui.Card(Bound(nameof(ReportsViewModel.GoalProgressSummary), 14)),
                     Ui.Label(text["Observations"], 18, true),
                     Ui.Card(observations),
-                    Ui.Label(text["Recommendations"], 18, true),
-                    Ui.Card(recommendations),
+                    BuildDailySuggestions(text, recommendations),
                     Ui.ErrorLabel()
                 }
             }
@@ -146,6 +153,21 @@ public sealed class ReportsPage : ContentPage
 
     private static VerticalStackLayout Metric(string title, View value) =>
         new() { Children = { Ui.Secondary(title), value } };
+
+    private View BuildDailySuggestions(LocalizationService text, View recommendations)
+    {
+        var section = new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children =
+            {
+                Ui.Label(text["DailySuggestions"], 18, true),
+                Ui.Card(recommendations)
+            }
+        };
+        section.SetBinding(IsVisibleProperty, nameof(ReportsViewModel.ShowDailySuggestions));
+        return section;
+    }
 
     private static void Navigate(string route)
     {

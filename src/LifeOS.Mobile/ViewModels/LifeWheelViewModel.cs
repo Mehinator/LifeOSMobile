@@ -9,25 +9,35 @@ using LifeOS.Mobile.Services;
 
 namespace LifeOS.Mobile.ViewModels;
 
-public sealed class LifeWheelDomainInput : INotifyPropertyChanged
+public sealed class LifeAreaInput : INotifyPropertyChanged
 {
     private int _satisfaction;
     private int _importance;
     private int _target;
     private bool _isFocus;
 
-    public LifeWheelDomainInput(LifeWheelDomain domain, string title, int satisfaction, int importance, int target, bool isFocus)
+    public LifeAreaInput(
+        LifeArea domain,
+        string title,
+        string description,
+        int satisfaction,
+        int importance,
+        int target,
+        bool isFocus)
     {
         Domain = domain;
         Title = title;
+        Description = description;
         _satisfaction = Math.Clamp(satisfaction, 0, 10);
         _importance = Math.Clamp(importance, 0, 10);
         _target = Math.Clamp(Math.Max(target, _satisfaction), 0, 10);
         _isFocus = isFocus;
     }
 
-    public LifeWheelDomain Domain { get; }
+    public LifeArea Domain { get; }
     public string Title { get; }
+    public string Description { get; }
+
     public int Satisfaction
     {
         get => _satisfaction;
@@ -70,7 +80,7 @@ public sealed partial class LifeWheelViewModel(
     PreferencesSettings settings,
     LocalizationService text) : BaseViewModel
 {
-    public ObservableCollection<LifeWheelDomainInput> Domains { get; } = new();
+    public ObservableCollection<LifeAreaInput> Domains { get; } = new();
 
     [ObservableProperty] private string _displayName = string.Empty;
     [ObservableProperty] private string _overallLevel = "--";
@@ -85,16 +95,25 @@ public sealed partial class LifeWheelViewModel(
         var profile = await profiles.GetAsync();
         DisplayName = profile?.DisplayName ?? string.Empty;
         var summary = await wheel.GetLatestAsync();
-        var source = summary.Assessments.Count == 0
-            ? LifeWheelService.Defaults().Select(x => new LifeWheelDomainInput(
-                x.Domain, DomainTitle(x.Domain), x.Satisfaction, x.Importance, x.Target, x.IsFocus))
-            : summary.Assessments.Select(x => new LifeWheelDomainInput(
-                x.Domain, DomainTitle(x.Domain), x.Satisfaction, x.Importance, x.Target, x.IsFocus));
+        var byArea = summary.Assessments.ToDictionary(x => x.Domain);
+        var defaults = LifeWheelService.Defaults().ToDictionary(x => x.Domain);
+
         Domains.Clear();
-        foreach (var item in source.OrderBy(x => x.Domain))
+        foreach (var area in LifeAreaCatalog.All)
         {
-            Domains.Add(item);
+            var value = byArea.TryGetValue(area, out var saved)
+                ? (saved.Satisfaction, saved.Importance, saved.Target, saved.IsFocus)
+                : (defaults[area].Satisfaction, defaults[area].Importance, defaults[area].Target, defaults[area].IsFocus);
+            Domains.Add(new LifeAreaInput(
+                area,
+                LifeAreaCatalog.Title(text, area),
+                LifeAreaCatalog.Description(text, area),
+                value.Satisfaction,
+                value.Importance,
+                value.Target,
+                value.IsFocus));
         }
+
         ApplySummary(summary);
         StatusMessage = summary.Assessments.Count == 0 ? text["LifeWheelFirstAssessmentHint"] : string.Empty;
     });
@@ -136,18 +155,8 @@ public sealed partial class LifeWheelViewModel(
         HasAssessment = summary.Assessments.Count > 0;
         OverallLevel = summary.Assessments.Count == 0 ? "--" : $"{summary.OverallLevel:0.#}";
         BalanceScore = summary.Assessments.Count == 0 ? "--" : $"{summary.BalanceScore:0.#}";
-        AttentionDomain = summary.AttentionDomain.HasValue ? DomainTitle(summary.AttentionDomain.Value) : "--";
+        AttentionDomain = summary.AttentionDomain.HasValue
+            ? LifeAreaCatalog.Title(text, summary.AttentionDomain.Value)
+            : "--";
     }
-
-    private string DomainTitle(LifeWheelDomain domain) => domain switch
-    {
-        LifeWheelDomain.HealthEnergy => text["WheelHealthEnergy"],
-        LifeWheelDomain.MentalWellbeing => text["WheelMentalWellbeing"],
-        LifeWheelDomain.Relationships => text["WheelRelationships"],
-        LifeWheelDomain.Career => text["WheelCareer"],
-        LifeWheelDomain.Finance => text["WheelFinance"],
-        LifeWheelDomain.LearningGrowth => text["WheelLearningGrowth"],
-        LifeWheelDomain.Recreation => text["WheelRecreation"],
-        _ => text["WheelMeaningContribution"]
-    };
 }

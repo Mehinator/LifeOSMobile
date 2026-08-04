@@ -3,6 +3,13 @@ using Microsoft.Maui.Storage;
 
 namespace LifeOS.Mobile.Services;
 
+public enum AiAccessMode
+{
+    ZistaraFree = 0,
+    PersonalApi = 1,
+    ZistaraPro = 2
+}
+
 public enum AiProviderKind
 {
     Local = 0,
@@ -11,7 +18,8 @@ public enum AiProviderKind
     OpenRouter = 3,
     Cloudflare = 4,
     Ollama = 5,
-    CustomOpenAiCompatible = 6
+    CustomOpenAiCompatible = 6,
+    ZistaraFree = 7
 }
 
 public sealed record AiProviderConfiguration(
@@ -23,13 +31,13 @@ public sealed record AiProviderConfiguration(
     bool IsEnabled)
 {
     public bool HasRequiredSecret =>
-        Kind is AiProviderKind.Local or AiProviderKind.Ollama ||
+        Kind is AiProviderKind.Local or AiProviderKind.Ollama or AiProviderKind.ZistaraFree ||
         !string.IsNullOrWhiteSpace(ApiKey);
 
     public bool IsConfigured =>
         IsEnabled &&
         !string.IsNullOrWhiteSpace(Model) &&
-        (Kind == AiProviderKind.Gemini || !string.IsNullOrWhiteSpace(BaseUrl)) &&
+        (Kind is AiProviderKind.Gemini or AiProviderKind.ZistaraFree || !string.IsNullOrWhiteSpace(BaseUrl)) &&
         HasRequiredSecret;
 }
 
@@ -186,6 +194,13 @@ public sealed class AiProviderStore(IDiagnosticLogger diagnostics) : IAiProvider
 
     public static AiProviderConfiguration Default(AiProviderKind kind) => kind switch
     {
+        AiProviderKind.ZistaraFree => new(
+            kind,
+            "Zistara Free AI",
+            "puter://user-pays",
+            "gpt-5.4-nano",
+            string.Empty,
+            true),
         AiProviderKind.Gemini => new(
             kind,
             "Gemini",
@@ -242,12 +257,12 @@ public sealed class AiProviderStore(IDiagnosticLogger diagnostics) : IAiProvider
         if (Preferences.Default.ContainsKey(SelectedProviderKey))
         {
             return (AiProviderKind)Math.Clamp(
-                Preferences.Default.Get(SelectedProviderKey, 0),
+                Preferences.Default.Get(SelectedProviderKey, (int)AiProviderKind.ZistaraFree),
                 0,
-                6);
+                7);
         }
 
-        return ReadLegacyMetadata()?.Kind ?? AiProviderKind.Local;
+        return ReadLegacyMetadata()?.Kind ?? AiProviderKind.ZistaraFree;
     }
 
     private AiProviderConfiguration ReadMetadata(AiProviderKind kind)

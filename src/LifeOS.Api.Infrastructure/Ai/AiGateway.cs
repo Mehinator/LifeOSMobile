@@ -28,7 +28,7 @@ public sealed class AiGateway(IAiProvider provider)
             Title=title,
             Description=description,
             Priority=NormalizeEnum(value.Priority,["Low","Medium","High","Critical"],fallback.Priority),
-            LifeArea=NormalizeNullableEnum(value.LifeArea,["Career","Health","Learning","PersonalDevelopment"],fallback.LifeArea),
+            LifeArea=NormalizeNullableEnum(value.LifeArea,["Business","Financial","Health","FamilyFriends","LoveRomance","PersonalDevelopmentSpirituality","RecreationEntertainment","LivingEnvironment"],fallback.LifeArea),
             Confidence=Math.Clamp(value.Confidence,0m,1m),
             Provider=result.Provider
         };
@@ -104,7 +104,13 @@ public sealed class AiGateway(IAiProvider provider)
         var text=request.Text.Trim();var lower=text.ToLowerInvariant();
         var type=Contains(lower,"daily","every day","habit","روزانه","هر روز","عادت")?"Habit":Contains(lower,"i want","become","learn","میخوام","می خواهم","یاد بگیر","هدف")?"Goal":Contains(lower,"note","remember","یادداشت")?"Note":"Task";
         var priority=Contains(lower,"urgent","asap","فوری","ضروری")?"Critical":Contains(lower,"important","مهم")?"High":"Medium";
-        var area=Contains(lower,"health","exercise","water","weight","سلامت","ورزش","آب","وزن")?"Health":Contains(lower,"english","learn","study","book","انگلیسی","مطالعه","کتاب")?"Learning":Contains(lower,"work","career","developer","کار","شغل","توسعه دهنده")?"Career":"PersonalDevelopment";
+        var area=Contains(lower,"health","exercise","water","weight","سلامت","ورزش","آب","وزن")?"Health":
+            Contains(lower,"money","finance","income","پول","مالی","درآمد")?"Financial":
+            Contains(lower,"game","play","fun","بازی","تفریح","سرگرمی")?"RecreationEntertainment":
+            Contains(lower,"family","friend","خانواده","دوست")?"FamilyFriends":
+            Contains(lower,"love","partner","عشق","همسر")?"LoveRomance":
+            Contains(lower,"home","room","خانه","اتاق","محیط")?"LivingEnvironment":
+            Contains(lower,"work","career","developer","کار","شغل","توسعه دهنده")?"Business":"PersonalDevelopmentSpirituality";
         return new BrainDumpClassificationResponse(type,text.Length<=80?text:text[..77]+"...",null,priority,area,.65m,"rule-based");
     }
 
@@ -156,7 +162,7 @@ public sealed class AiGateway(IAiProvider provider)
     }
 
     private static bool Contains(string text,params string[] values)=>values.Any(text.Contains);
-    private static JsonObject ClassificationSchema()=>JsonNode.Parse("""{"type":"object","properties":{"type":{"type":"string","enum":["Task","Goal","Habit","Note"]},"title":{"type":"string"},"description":{"type":["string","null"]},"priority":{"type":"string","enum":["Low","Medium","High","Critical"]},"lifeArea":{"type":["string","null"],"enum":["Career","Health","Learning","PersonalDevelopment",null]},"confidence":{"type":"number","minimum":0,"maximum":1},"provider":{"type":"string"}},"required":["type","title","description","priority","lifeArea","confidence","provider"],"additionalProperties":false}""")!.AsObject();
+    private static JsonObject ClassificationSchema()=>JsonNode.Parse("""{"type":"object","properties":{"type":{"type":"string","enum":["Task","Goal","Habit","Note"]},"title":{"type":"string"},"description":{"type":["string","null"]},"priority":{"type":"string","enum":["Low","Medium","High","Critical"]},"lifeArea":{"type":["string","null"],"enum":["Business","Financial","Health","FamilyFriends","LoveRomance","PersonalDevelopmentSpirituality","RecreationEntertainment","LivingEnvironment",null]},"confidence":{"type":"number","minimum":0,"maximum":1},"provider":{"type":"string"}},"required":["type","title","description","priority","lifeArea","confidence","provider"],"additionalProperties":false}""")!.AsObject();
     private static JsonObject DailyPlanSchema()=>JsonNode.Parse("""{"type":"object","properties":{"summary":{"type":"string"},"items":{"type":"array","maxItems":7,"items":{"type":"object","properties":{"sourceId":{"type":"string"},"itemType":{"type":"string","enum":["TopPriority","RecommendedTask","SuggestedHabit"]},"title":{"type":"string"},"rank":{"type":"integer","minimum":1,"maximum":7},"reason":{"type":"string"}},"required":["sourceId","itemType","title","rank","reason"],"additionalProperties":false}},"provider":{"type":"string"}},"required":["summary","items","provider"],"additionalProperties":false}""")!.AsObject();
     private static JsonObject WeeklyReviewSchema()=>JsonNode.Parse("""{"type":"object","properties":{"observations":{"type":"string"},"recommendations":{"type":"string"},"provider":{"type":"string"}},"required":["observations","recommendations","provider"],"additionalProperties":false}""")!.AsObject();
 }

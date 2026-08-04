@@ -222,12 +222,7 @@ internal static class Ui
             items.Add(text["None"]);
         }
 
-        items.AddRange([
-            text["Career"],
-            text["Health"],
-            text["Learning"],
-            text["PersonalDevelopment"]
-        ]);
+        items.AddRange(LifeAreaCatalog.All.Select(area => LifeAreaCatalog.Title(text, area)));
 
         return items;
     }
@@ -246,8 +241,17 @@ internal static class Ui
     public static IReadOnlyList<string> EnergyLevels(LocalizationService text) =>
         [text["EnergyLow"], text["EnergyMedium"], text["EnergyHigh"]];
 
+    public static IReadOnlyList<string> HabitDirections(LocalizationService text) =>
+        [text["HabitBuild"], text["HabitMaintain"], text["HabitReduce"], text["HabitQuit"]];
+
     public static IReadOnlyList<string> MemoryKinds(LocalizationService text) =>
-        [text["MemoryKindMemory"], text["Preference"], text["Constraint"], text["Decision"], text["Event"], text["Person"], text["Place"], text["Skill"], text["Topic"]];
+        [
+            text["MemoryKindMemory"], text["Preference"], text["Constraint"], text["Decision"],
+            text["Event"], text["Person"], text["Place"], text["Skill"], text["Topic"],
+            text["Organization"], text["Activity"], text["Habits"], text["Game"],
+            text["Goals"], text["Tasks"], text["Emotion"], text["Routine"],
+            text["Role"], text["LifeArea"]
+        ];
 
     public static IReadOnlyList<string> MemoryScopes(LocalizationService text) =>
         [text["Temporary"], text["Working"], text["LongTerm"]];
@@ -256,7 +260,32 @@ internal static class Ui
         [text["Normal"], text["Private"], text["Sensitive"]];
 
     public static IReadOnlyList<string> MemoryRelations(LocalizationService text) =>
-        [text["RelatedTo"], text["Supports"], text["Blocks"], text["CausedBy"], text["PartOf"], text["PreferredFor"], text["OccurredAt"]];
+        Enum.GetValues<MemoryRelationType>().Select(value => value switch
+        {
+            MemoryRelationType.Supports => text["Supports"],
+            MemoryRelationType.Blocks => text["Blocks"],
+            MemoryRelationType.CausedBy => text["CausedBy"],
+            MemoryRelationType.PartOf => text["PartOf"],
+            MemoryRelationType.PreferredFor => text["PreferredFor"],
+            MemoryRelationType.OccurredAt => text["OccurredAt"],
+            MemoryRelationType.WorksAt => text["WorksAt"],
+            MemoryRelationType.HasRole => text["HasRole"],
+            MemoryRelationType.ColleagueOf => text["ColleagueOf"],
+            MemoryRelationType.Plays => text["Plays"],
+            MemoryRelationType.Includes => text["Includes"],
+            MemoryRelationType.Causes => text["Causes"],
+            MemoryRelationType.BelongsToArea => text["BelongsToArea"],
+            MemoryRelationType.PartOfRoutine => text["PartOfRoutine"],
+            MemoryRelationType.Prefers => text["Prefers"],
+            MemoryRelationType.Affects => text["Affects"],
+            MemoryRelationType.Knows => text["Knows"],
+            MemoryRelationType.ParticipatedIn => text["ParticipatedIn"],
+            MemoryRelationType.HasHabit => text["HasHabit"],
+            MemoryRelationType.Pursues => text["Pursues"],
+            MemoryRelationType.Plans => text["Plans"],
+            MemoryRelationType.LivesIn => text["LivesIn"],
+            _ => text["RelatedTo"]
+        }).ToArray();
 }
 
 
@@ -358,8 +387,12 @@ internal sealed class BrainDumpEnumTextConverter(LocalizationService text) : IVa
         BrainDumpClassification.Goal => text["ClassGoal"],
         BrainDumpClassification.Habit => text["ClassHabit"],
         BrainDumpClassification.Note => text["ClassNote"],
+        BrainDumpClassification.Memory => text["ClassMemory"],
+        BrainDumpClassification.Concern => text["ClassConcern"],
         BrainDumpProcessingStatus.Pending => text["Pending"],
+        BrainDumpProcessingStatus.Suggested => text["Suggested"],
         BrainDumpProcessingStatus.Processed => text["Processed"],
+        BrainDumpProcessingStatus.Ignored => text["Ignored"],
         BrainDumpProcessingStatus.Failed => text["Failed"],
         _ => string.Empty
     };
@@ -395,6 +428,59 @@ internal sealed class HabitActionTextConverter(LocalizationService text) : IValu
         throw new NotSupportedException();
 }
 
+
+internal sealed class HabitPrimaryActionTextConverter(LocalizationService text) : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not LifeOS.Application.Models.HabitDayStatus item)
+        {
+            return text["Complete"];
+        }
+        if (item.CompletedToday)
+        {
+            return text["Reopen"];
+        }
+        return item.Habit.IsReductionHabit ? text["HabitSuccessToday"] : text["Complete"];
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+internal sealed class HabitSecondaryActionTextConverter(LocalizationService text) : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is LifeOS.Application.Models.HabitDayStatus item && item.Habit.IsReductionHabit
+            ? text["HabitSlipToday"]
+            : text["Skip"];
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+internal sealed class HabitDirectionTextConverter(LocalizationService text) : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
+    {
+        HabitDirection.Maintain => text["HabitMaintain"],
+        HabitDirection.Reduce => text["HabitReduce"],
+        HabitDirection.Quit => text["HabitQuit"],
+        _ => text["HabitBuild"]
+    };
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+internal sealed class LifeAreaTextConverter(LocalizationService text) : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is LifeArea area ? LifeAreaCatalog.Title(text, area) : text["None"];
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
 
 internal sealed class HabitResolutionTextConverter(LocalizationService text) : IValueConverter
 {

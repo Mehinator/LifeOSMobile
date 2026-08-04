@@ -1,6 +1,6 @@
 # Zistara — Your Personal Life OS
 
-> **Alpha 1 / version 0.3.0**
+> **Alpha 1 / version 0.3.8**
 > Created by **Mehran Farashahi — مهران فراشاهی**
 
 Zistara is a local-first personal life system built with .NET MAUI, Clean Architecture, MVVM, SQLite, and replaceable AI providers. It is designed around three trust rules:
@@ -11,11 +11,24 @@ Zistara is a local-first personal life system built with .NET MAUI, Clean Archit
 
 This repository keeps the established technical namespaces (`LifeOS.*`) while the product name displayed to users is **Zistara**.
 
+## Version 0.3.8 focus
+
+- A calm **Today** start page with one to three important tasks, quick capture, Ask Zistara, a small growth tree, and secondary access to the rest of the product
+- Durable capture before AI processing; category, area, tag, priority, and date are not required for the first save
+- Post-save Task, Goal, Habit, Note, Memory, or Concern suggestions that can be accepted, changed, or ignored
+- Android and Windows system speech-to-text without retaining audio files in Zistara
+- **Zistara Free AI** with no developer API key, optional user-triggered Puter activation, bounded local quotas, and deterministic local fallback
+- Optional personal API providers and a one-action return to Free AI
+- A shame-free return flow after an absence
+- A short non-punitive growth-tree response after an important task
+
+> Free cloud AI is not an unlimited guarantee. Each user receives their own Puter monthly allowance, and Zistara applies additional local daily feature limits. Core local features continue to work without AI.
+
 ## What Alpha 1 contains
 
 - Tasks with status, priority, due date, goal link, estimated duration, minimum session, split support, preferred time, and energy requirement
 - Goals with linked-task progress
-- Habits with explicit `Completed`, `Skipped`, and `Unknown` daily states
+- Habits across the same fixed eight Life Wheel areas, with Build, Maintain, Reduce, and Quit directions plus explicit `Completed`, `Skipped`, and `Unknown` daily states
 - Capacity-aware daily planning that never deliberately exceeds the configured daily minute budget
 - Goal steps and Habit Coach missions in the daily plan
 - Morning check-in and evening review
@@ -23,14 +36,15 @@ This repository keeps the established technical namespaces (`LifeOS.*`) while th
 - Brain Dump classification with visible provider attribution and local fallback
 - Optional conversion of a Note capture into a confirmed private memory
 - User-controlled memory with fact status, scope, sensitivity, importance, validity, confirmation, and relationships
-- Interactive Life Graph inspired by linked-note tools
+- Life Atlas with direct tab navigation, an easier radial map, hover/click previews, temporary detail drawers, guided relationship creation, timeline, fixed life-area, and evidence-based insight views
 - Ask Zistara with current time, remaining capacity, tasks, goals, habits, and confirmed memories as context
 - A confirmation gate before an AI-proposed memory is persisted
 - Habit Coach foundation: minimum viable action, daily mission, XP, level, consistency, recovery, complete/skip feedback
-- Weekly Review and Life Balance
+- Daily, weekly, and monthly reports; evidence-based suggestions are intentionally limited to the daily report
+- A fixed eight-area Life Wheel used everywhere: Business, Financial matters, Health, Family/Friends, Love/Romance, Personal Development/Spirituality, Recreation/Entertainment, and Living Environment
 - English and Persian RTL UI
 - Light and dark themes
-- BYOK AI Provider Center for Gemini, OpenAI, OpenRouter, Cloudflare-compatible endpoints, Ollama, and custom OpenAI-compatible endpoints
+- AI Provider Center with Zistara Free AI by default plus optional Gemini, OpenAI, OpenRouter, Cloudflare-compatible, Ollama, and custom OpenAI-compatible personal providers
 - API keys stored in .NET MAUI SecureStorage, not SQLite, Git, source files, or normal exports
 - Offline deterministic behavior when no provider is configured, consent is disabled, or a provider fails
 
@@ -41,7 +55,7 @@ Alpha 1 is a **single-person, local-device product foundation**. It does not yet
 - account registration or cloud sync;
 - shared/family workspaces;
 - calendar integration or exact free-time blocks;
-- managed Zistara AI subscriptions;
+- Zistara Pro AI and billing (future contract only; no purchase UI in 0.3.8);
 - payments, crypto checkout, Coach Pack sales, or marketplace;
 - community analytics;
 - English/Fitness Coach Packs;
@@ -103,14 +117,12 @@ Convenience scripts remain in `scripts/`.
 
 ## First-run flow
 
-1. Open **Settings** and confirm language, theme, daily capacity, and time zone.
-2. Open **AI Provider Center**. Select Local mode, or configure and test your own provider.
-3. Enable AI processing consent in Settings when using an external provider.
-4. Add a Task, Goal, Habit, or Brain Dump entry.
-5. Use Morning Check-in, generate the daily plan, then complete the Evening Review.
-6. Start one Habit Coach from the Habit Coach page.
-7. Add or confirm memories and inspect them in Life Graph.
-8. Use Ask Zistara to request advice grounded in current app data.
+1. The app opens directly on **Today**.
+2. Capture one thought; the local save completes before any AI request.
+3. To use keyless cloud AI, open Personal AI Connection and press the visible Puter activation button. Activation is optional.
+4. Optionally configure and test a personal provider; its key remains in SecureStorage.
+5. Review one to three important tasks or ask Zistara to help choose them.
+6. Tasks, Goals, Habits, Memory, Atlas, Reports, and the rest of Alpha remain available from secondary navigation.
 
 ## AI safety behavior
 
@@ -135,3 +147,7 @@ Never commit API keys. The key previously shared in a chat or ticket must be con
 - [Security and privacy](docs/SECURITY.md)
 - [Acceptance checklist](docs/PHASE1_ACCEPTANCE.md)
 - [Build validation](docs/BUILD_VALIDATION.md)
+
+## Release documentation
+
+- `docs/RELEASE_0.3.8.md`

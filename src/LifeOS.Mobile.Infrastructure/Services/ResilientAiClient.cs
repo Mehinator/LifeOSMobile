@@ -89,8 +89,12 @@ public sealed class ResilientAiClient(HttpClient httpClient, IUserPrivacySetting
         var type=habit?BrainDumpClassification.Habit:goal?BrainDumpClassification.Goal:note?BrainDumpClassification.Note:BrainDumpClassification.Task;
         var priority=ContainsAny(lower,"urgent","asap","فوری","ضروری")?TaskPriority.Critical:ContainsAny(lower,"important","مهم")?TaskPriority.High:TaskPriority.Medium;
         var area=ContainsAny(lower,"exercise","water","weight","health","ورزش","آب","وزن","سلامت")?LifeArea.Health:
-            ContainsAny(lower,"english","book","learn","study","انگلیسی","کتاب","یادگیری","مطالعه")?LifeArea.Learning:
-            ContainsAny(lower,"developer","work","career","job","توسعه دهنده","کار","شغل")?LifeArea.Career:LifeArea.PersonalDevelopment;
+            ContainsAny(lower,"money","finance","income","پول","مالی","درآمد")?LifeArea.Financial:
+            ContainsAny(lower,"game","play","fun","بازی","تفریح","سرگرمی")?LifeArea.RecreationEntertainment:
+            ContainsAny(lower,"family","friend","خانواده","دوست")?LifeArea.FamilyFriends:
+            ContainsAny(lower,"love","partner","عشق","همسر")?LifeArea.LoveRomance:
+            ContainsAny(lower,"home","room","خانه","اتاق","محیط")?LifeArea.LivingEnvironment:
+            ContainsAny(lower,"developer","work","career","job","توسعه دهنده","کار","شغل")?LifeArea.Business:LifeArea.PersonalDevelopmentSpirituality;
         return new ClassificationAdvice(type,ShortTitle(value),null,priority,area,.65m,"local");
     }
 

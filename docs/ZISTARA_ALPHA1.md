@@ -101,7 +101,7 @@ Provider output is visibly labeled. Provider failure falls back locally.
 1. A user can run normal CRUD without the ASP.NET API.
 2. A user can configure and test a provider in the UI.
 3. A provider key is absent from SQLite and source files.
-4. A user can create a memory, confirm an AI memory proposal, and see nodes/edges in Life Graph.
+4. A user can create a memory, confirm an AI memory proposal, and explore timeline, fixed life areas, and focused relationships in Life Atlas.
 5. An unconfirmed inference is visually distinguishable and is not used as a confirmed fact.
 6. The app reports device/configured local time, not a model guess.
 7. A return after multiple days is recognized.
@@ -110,7 +110,7 @@ Provider output is visibly labeled. Provider failure falls back locally.
 10. A goal without a task can produce a small goal step.
 11. A Habit Coach creates one daily mission and records completion or explicit skip.
 12. Morning and evening check-ins persist locally.
-13. Weekly Review separates measured facts from advice.
+13. Daily, weekly, and monthly reports separate measured facts from interpretation; actionable suggestions are limited to the daily report.
 14. Data survives application restart through SQLite.
 
 ## Deferred

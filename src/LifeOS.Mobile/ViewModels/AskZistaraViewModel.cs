@@ -20,6 +20,7 @@ public sealed partial class AskZistaraViewModel(
     PersonalAssistantContextBuilder contextBuilder,
     MemoryService memoryService,
     LifeContextService lifeContext,
+    LifeGraphCaptureService graphCapture,
     LocalizationService text,
     IAiRuntimeStatus aiStatus,
     IClock clock) : BaseViewModel
@@ -102,6 +103,7 @@ public sealed partial class AskZistaraViewModel(
             ProposalSummary = _pendingProposal?.Summary ?? string.Empty;
         }
 
+        await graphCapture.CaptureAsync(value);
         lifeContext.MarkMeaningfulActivity();
     });
 
@@ -217,6 +219,7 @@ public sealed partial class AskZistaraViewModel(
             4,
             structured.OccurredAtUtc,
             structured.ValidUntilUtc);
+        await graphCapture.CaptureAsync(structured.OriginalText, memory.Id);
         LogMemoryCreated(memory.Id, source);
         return memory;
     }

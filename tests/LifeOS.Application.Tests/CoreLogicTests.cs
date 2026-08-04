@@ -65,7 +65,7 @@ public sealed class CoreLogicTests
     [Fact]
     public void Life_balance_ignores_areas_without_data()
     {
-        var snapshot=new LifeBalanceSnapshot(new DateOnly(2026,7,28),80m,null,60m,null,DateTimeOffset.UtcNow);
+        var snapshot=new LifeBalanceSnapshot(new DateOnly(2026,7,28),80m,null,60m,null,null,null,null,null,DateTimeOffset.UtcNow);
         Assert.Equal(70m,snapshot.OverallScore);
     }
     [Fact]
@@ -185,16 +185,16 @@ public sealed class CoreLogicTests
     {
         var now = DateTimeOffset.UtcNow;
         var date = new DateOnly(2026, 7, 31);
-        var values = Enum.GetValues<LifeWheelDomain>()
+        var values = Enum.GetValues<LifeArea>()
             .Select((domain, index) => new LifeWheelAssessment(
-                date, domain, index == 0 ? 2 : 8, 5, 8, index == 0, now))
+                date, domain, domain == LifeArea.Health ? 2 : 8, 5, 8, domain == LifeArea.Health, now))
             .ToArray();
 
         var summary = LifeWheelService.BuildSummary(values);
 
         Assert.True(summary.OverallLevel > 60m);
         Assert.True(summary.BalanceScore < summary.OverallLevel);
-        Assert.Equal(LifeWheelDomain.HealthEnergy, summary.AttentionDomain);
+        Assert.Equal(LifeArea.Health, summary.AttentionDomain);
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public sealed class CoreLogicTests
     {
         var assessment = new LifeWheelAssessment(
             new DateOnly(2026, 8, 1),
-            LifeWheelDomain.HealthEnergy,
+            LifeArea.Health,
             satisfaction: 8,
             importance: 4,
             target: 3,
@@ -211,6 +211,49 @@ public sealed class CoreLogicTests
 
         Assert.Equal(8, assessment.Target);
         Assert.Equal(4, assessment.Importance);
+    }
+
+    [Fact]
+    public void Canonical_life_area_taxonomy_contains_only_the_eight_fixed_areas()
+    {
+        Assert.Equal(
+            new[]
+            {
+                LifeArea.Business,
+                LifeArea.Financial,
+                LifeArea.Health,
+                LifeArea.FamilyFriends,
+                LifeArea.LoveRomance,
+                LifeArea.PersonalDevelopmentSpirituality,
+                LifeArea.RecreationEntertainment,
+                LifeArea.LivingEnvironment
+            },
+            Enum.GetValues<LifeArea>());
+    }
+
+    [Fact]
+    public void Reduce_and_quit_habits_keep_safe_limits()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var reduce = new Habit(
+            "Mobile gaming",
+            LifeArea.RecreationEntertainment,
+            new DateOnly(2026, 8, 1),
+            now,
+            direction: HabitDirection.Reduce,
+            dailyLimitMinutes: 45);
+        var quit = new Habit(
+            "Gaming after midnight",
+            LifeArea.Health,
+            new DateOnly(2026, 8, 1),
+            now,
+            direction: HabitDirection.Quit,
+            dailyLimitMinutes: 60);
+
+        Assert.True(reduce.IsReductionHabit);
+        Assert.Equal(45, reduce.DailyLimitMinutes);
+        Assert.True(quit.IsReductionHabit);
+        Assert.Equal(0, quit.DailyLimitMinutes);
     }
 
 }

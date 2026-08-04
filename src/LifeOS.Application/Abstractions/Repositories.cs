@@ -51,7 +51,12 @@ public interface IHabitRepository
     Task<IReadOnlyList<HabitActivity>> GetResolutionsAsync(Guid habitId, DateOnly from, DateOnly to, CancellationToken ct);
 }
 
-public interface IBrainDumpRepository { Task UpsertAsync(BrainDumpEntry entry, CancellationToken ct); Task<IReadOnlyList<BrainDumpEntry>> GetRecentAsync(int count, CancellationToken ct); }
+public interface IBrainDumpRepository
+{
+    Task UpsertAsync(BrainDumpEntry entry, CancellationToken ct);
+    Task<BrainDumpEntry?> GetByIdAsync(Guid id, CancellationToken ct);
+    Task<IReadOnlyList<BrainDumpEntry>> GetRecentAsync(int count, CancellationToken ct);
+}
 public interface INoteRepository { Task UpsertAsync(NoteItem note, CancellationToken ct); Task<IReadOnlyList<NoteItem>> GetAllAsync(CancellationToken ct); }
 public interface IDailyPlanRepository
 {
@@ -121,6 +126,12 @@ public interface IMemoryRepository
     Task<MemoryNode?> GetNodeByIdAsync(Guid id, CancellationToken ct);
     Task UpsertNodeAsync(MemoryNode node, CancellationToken ct);
     Task<IReadOnlyList<MemoryEdge>> GetEdgesAsync(CancellationToken ct);
+    Task<MemoryEdge?> FindEdgeAsync(
+        Guid sourceNodeId,
+        Guid targetNodeId,
+        MemoryRelationType relationType,
+        bool includeDeleted,
+        CancellationToken ct);
     Task UpsertEdgeAsync(MemoryEdge edge, CancellationToken ct);
 }
 

@@ -245,6 +245,14 @@ public sealed class BrainDumpRepository(LifeOsDatabase database) : IBrainDumpRep
         await connection.InsertOrReplaceAsync(entry.ToRecord());
     }
 
+    public async Task<BrainDumpEntry?> GetByIdAsync(Guid id, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var row = await connection.FindAsync<BrainDumpRecord>(id.ToString("D"));
+        return row?.ToDomain();
+    }
+
     public async Task<IReadOnlyList<BrainDumpEntry>> GetRecentAsync(int count, CancellationToken ct)
     {
         var connection = await database.GetConnectionAsync();
@@ -442,6 +450,32 @@ public sealed class MemoryRepository(LifeOsDatabase database) : IMemoryRepositor
             .Where(x => x.DeletedAtUtcMs == null)
             .ToListAsync();
         return rows.Select(x => x.ToDomain()).ToArray();
+    }
+
+    public async Task<MemoryEdge?> FindEdgeAsync(
+        Guid sourceNodeId,
+        Guid targetNodeId,
+        MemoryRelationType relationType,
+        bool includeDeleted,
+        CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var sourceId = sourceNodeId.ToString("D");
+        var targetId = targetNodeId.ToString("D");
+        var relationValue = (int)relationType;
+        var query = connection.Table<MemoryEdgeRecord>()
+            .Where(x =>
+                x.SourceNodeId == sourceId &&
+                x.TargetNodeId == targetId &&
+                x.RelationType == relationValue);
+        if (!includeDeleted)
+        {
+            query = query.Where(x => x.DeletedAtUtcMs == null);
+        }
+
+        var row = await query.FirstOrDefaultAsync();
+        return row?.ToDomain();
     }
 
     public async Task UpsertEdgeAsync(MemoryEdge edge, CancellationToken ct)

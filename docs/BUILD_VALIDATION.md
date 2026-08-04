@@ -45,7 +45,7 @@ dotnet build .\src\LifeOS.Mobile\LifeOS.Mobile.csproj -f net10.0-android -c Debu
 3. set a Habit to Completed, Skipped, and Unknown;
 4. save morning/evening check-ins;
 5. generate a plan and confirm total minutes are within capacity;
-6. create a memory and open Life Graph;
+6. create a memory and open Life Atlas;
 7. start and complete a Habit Coach mission;
 8. configure a rotated Gemini key and test the connection;
 9. verify provider attribution and local fallback;

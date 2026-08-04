@@ -55,7 +55,7 @@ public sealed class LifeWheelAssessment : Entity
 
     public LifeWheelAssessment(
         DateOnly assessmentDate,
-        LifeWheelDomain domain,
+        LifeArea domain,
         int satisfaction,
         int importance,
         int target,
@@ -73,7 +73,7 @@ public sealed class LifeWheelAssessment : Entity
     }
 
     public DateOnly AssessmentDate { get; private set; }
-    public LifeWheelDomain Domain { get; private set; }
+    public LifeArea Domain { get; private set; }
     public int Satisfaction { get; private set; }
     public int Importance { get; private set; }
     public int Target { get; private set; }
@@ -82,7 +82,7 @@ public sealed class LifeWheelAssessment : Entity
     public static LifeWheelAssessment Rehydrate(
         Guid id,
         DateOnly assessmentDate,
-        LifeWheelDomain domain,
+        LifeArea domain,
         int satisfaction,
         int importance,
         int target,

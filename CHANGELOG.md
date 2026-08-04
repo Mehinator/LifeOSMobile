@@ -1,5 +1,66 @@
 # Changelog
 
+## 0.3.8 - Simple Today and gentle return
+
+- Replaced the start dashboard with a calm Today workspace containing up to three important tasks, quick capture, Ask Zistara, a small growth tree, and secondary navigation.
+- Made quick capture durable before AI processing and removed mandatory category, life-area, tag, priority, and date fields from the first-save path.
+- Added post-save Task, Goal, Habit, Note, Memory, and Concern suggestions with accept, change, and ignore actions.
+- Added optional voice-to-text capture through the Android and Windows system speech services without retaining audio files.
+- Added Zistara Free AI using Puter.js User-Pays AI, with no developer API key embedded in the client, user-triggered activation, conservative local feature quotas, and deterministic local fallback.
+- Rebuilt AI settings around Free AI, optional personal API providers, connection testing, key removal, disabling, and return to Free AI.
+- Added the future `AiAccessMode` contract for Free, Personal, and Pro without adding pricing, purchase, advertising, or a paywall.
+- Added a gentle return flow after at least three days away, with Today, Later, and No-longer-needed decisions and no failure or lost-streak language.
+- Added a non-punitive mini growth tree with deduplicated important-task events, short animation, optional haptics, and optional sound.
+- Added SQLite schema version 9 and persisted AI suggestion JSON without deleting existing Brain Dump captures.
+- Kept Atlas, reports, memory, tasks, goals, habits, personal providers, and the 0.3.7 relationship deletion fixes available.
+- Updated MAUI version metadata to 0.3.8 / build 13.
+
+## 0.3.7.1 - Relationship deletion and atlas hit-test fix
+
+- Added an explicit delete action for every relationship shown in the node details drawer.
+- Added a confirmation prompt before removing a relationship.
+- Relationship deletion now creates a tombstone so automatic atlas synchronization does not recreate a relationship the user removed.
+- Recreating the same relationship from the atlas restores the existing tombstone and avoids unique-index conflicts.
+- Fixed mirrored hover and hit-testing in Persian/RTL layouts by keeping the graph coordinate surface left-to-right.
+- Updated the application display version to 0.3.7.1.
+
+## 0.3.7 - Atlas interaction and navigation stabilization
+
+- Replaced the Atlas view dropdown with a visible tab bar for the map, timeline, life areas, and insights.
+- Made a single click select a node and show an in-canvas preview; double-click or press-and-hold opens a temporary details drawer instead of a permanently fixed panel.
+- Enlarged the invisible hit target around every node and selected the nearest eligible node to make dense clusters easier to use.
+- Added pointer hover, node halos, relation-aware dimming, clearer relationship colors, and a distinct destination highlight while creating a relationship.
+- Replaced relationship target/type dropdowns with a guided flow: choose the source, click a destination node, then choose a common relationship chip.
+- Improved timeline, life-area, and insight cards without changing the underlying local-first data model.
+- Made AI memory-proposal enum parsing tolerant of string, numeric, and object-shaped values so an unexpected `proposedMemory.kind` no longer discards the whole response.
+- Added the master Persian product proposal to `docs/` as the long-term product reference.
+- Updated the application display version to 0.3.7.
+## 0.3.6 - Radial Life Atlas and deliberate node interaction
+
+- Rebuilt the relationship canvas as a stable radial atlas with the local user at the center and all eight fixed life areas always visible around it.
+- Positioned single-area items inside their area territory and multi-area items between the related territories, with deterministic collision avoidance for a stable layout.
+- Replaced large graph cards with compact circular nodes; a tap reveals only the title, while double-tap or press-and-hold opens full details and relationships.
+- Kept relationship lines hidden by default and emphasized only the relationships of the detail-selected node to reduce visual noise.
+- Added source/reason, recorded or occurred time, and all connected life areas to the node detail panel.
+- Added a phone-specific vertical atlas layout while retaining the wider desktop graph/detail split.
+- Preserved the user node and all eight area anchors during search filtering.
+- Added multi-area text inference so an explicit memory can belong to more than one life area when the user's statement clearly mentions multiple areas.
+- Updated the application display version to 0.3.6.
+
+## 0.3.5 - Life Atlas, fixed life areas, habit directions, and period reports
+
+- Standardized every user-facing life-area category to eight fixed areas: Business, Financial matters, Health, Family/Friends, Love/Romance, Personal Development/Spirituality, Recreation/Entertainment, and Living Environment.
+- Added a short scoring explanation for every Life Wheel area and removed user editing of the area taxonomy.
+- Applied the same fixed areas to tasks, goals, habits, memory, reports, AI classification, and Life Atlas.
+- Added Build, Maintain, Reduce, and Quit habit directions, including a daily limit for reduction habits and slip-aware tracking for reduction/quit habits.
+- Added daily, weekly, and monthly report periods; evidence-based action suggestions are shown only in the daily report.
+- Replaced the decorative memory graph with Life Atlas views for timeline, life areas, focused relationships, and evidence-backed insights.
+- Added conservative graph extraction from explicit conversation facts and synchronized tasks, goals, habits, and the fixed life areas into the atlas.
+- Added focused graph cards, relationship labels, search, filters, pan, pinch/button zoom, fit-to-view, and relationship creation.
+- Kept generated graph entities out of the ordinary Memory list and out of duplicate assistant context sections.
+- Updated SQLite schema to version 8 while retaining legacy score columns only for safe migration of existing local data.
+- Updated the application display version to 0.3.5.
+
 ## 0.3.4 - Conversational memory and interactive Life Graph
 
 - Clarified Life Wheel inputs: three-month importance is a priority weight, while the target is the desired end-of-period level.

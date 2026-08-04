@@ -27,7 +27,7 @@ public sealed class AiGatewayTests
             "en",
             new[]
             {
-                new PlannerTaskCandidate(validTaskId, "Valid task", "High", null, 3, "Career", 90)
+                new PlannerTaskCandidate(validTaskId, "Valid task", "High", null, 3, "Business", 90)
             },
             Array.Empty<PlannerHabitCandidate>());
 
@@ -46,7 +46,7 @@ public sealed class AiGatewayTests
             " ",
             null,
             "Medium",
-            "PersonalDevelopment",
+            "PersonalDevelopmentSpirituality",
             5m,
             "ignored"));
         var gateway = new AiGateway(provider);
@@ -80,7 +80,7 @@ public sealed class AiGatewayTests
 
         Assert.Equal("Task", result.Type);
         Assert.Equal("Medium", result.Priority);
-        Assert.Equal("PersonalDevelopment", result.LifeArea);
+        Assert.Equal("PersonalDevelopmentSpirituality", result.LifeArea);
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public sealed class AiGatewayTests
                 "High",
                 null,
                 3,
-                "Career",
+                "Business",
                 100 - index))
             .ToArray();
         var request = new DailyPlanRequest(
@@ -125,7 +125,7 @@ public sealed class AiGatewayTests
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(
-                    """{"output_text":"{\"type\":\"Task\",\"title\":\"Renew passport\",\"description\":null,\"priority\":\"High\",\"lifeArea\":\"PersonalDevelopment\",\"confidence\":0.92,\"provider\":\"gemini\"}"}""",
+                    """{"output_text":"{\"type\":\"Task\",\"title\":\"Renew passport\",\"description\":null,\"priority\":\"High\",\"lifeArea\":\"PersonalDevelopmentSpirituality\",\"confidence\":0.92,\"provider\":\"gemini\"}"}""",
                     Encoding.UTF8,
                     "application/json")
             };

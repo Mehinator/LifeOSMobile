@@ -1,4 +1,5 @@
-using LifeOS.Domain.Entities;
+using System.ComponentModel;
+using LifeOS.Domain.Enums;
 using LifeOS.Mobile.Services;
 using LifeOS.Mobile.ViewModels;
 using Microsoft.Maui.Layouts;
@@ -8,242 +9,298 @@ namespace LifeOS.Mobile.Pages;
 public sealed class DashboardPage : ContentPage
 {
     private readonly DashboardViewModel _vm;
+    private readonly MiniGrowthTreeView _tree;
 
-    public DashboardPage(DashboardViewModel vm, LocalizationService text)
+    public DashboardPage(
+        DashboardViewModel vm,
+        LocalizationService text)
     {
         _vm = vm;
         BindingContext = vm;
-        Title = text["Dashboard"];
+        Title = text["Today"];
         Ui.StylePage(this, text);
 
-        var welcome = Ui.Label(string.Empty, 18, true);
+        var date = Ui.Secondary(string.Empty, 12);
+        date.SetBinding(Label.TextProperty, nameof(DashboardViewModel.TodayDate));
+        var welcome = Ui.Label(string.Empty, 25, true);
         welcome.SetBinding(Label.TextProperty, nameof(DashboardViewModel.WelcomeMessage));
-        var aiStatus = Ui.Secondary(string.Empty, 12);
+        var aiStatus = Ui.Secondary(string.Empty, 11);
         aiStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.AiStatusText));
-        var capacity = Ui.Secondary(string.Empty, 12);
-        capacity.SetBinding(Label.TextProperty, nameof(DashboardViewModel.CapacityText));
-        var contextCard = Ui.Card(new VerticalStackLayout
-        {
-            Spacing = 5,
-            Children = { welcome, aiStatus, capacity }
-        });
+        var activateFreeAi = Ui.Small(text["ActivateFreeAi"]);
+        activateFreeAi.Clicked += (_, _) => Navigate(AppRoutes.AiProviders);
+        activateFreeAi.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.ShowFreeAiActivation));
 
-        var morningFocus = Ui.Editor(text["MorningFocus"], nameof(DashboardViewModel.MorningFocus));
-        morningFocus.MinimumHeightRequest = 70;
-        var energy = Ui.Picker(
-            text["EnergyToday"],
-            Ui.EnergyLevels(text),
-            nameof(DashboardViewModel.SelectedEnergyIndex));
-        var saveMorning = Ui.Primary(text["SaveMorningCheckIn"]);
-        saveMorning.Command = vm.SaveMorningCommand;
-        var morningStatus = Ui.Secondary(string.Empty, 11);
-        morningStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.MorningStatus));
-        var morningCard = Ui.Card(new VerticalStackLayout
+        var returnStack = new VerticalStackLayout { Spacing = 8 };
+        BindableLayout.SetItemsSource(returnStack, vm.ReturnItems);
+        BindableLayout.SetItemTemplate(returnStack, new DataTemplate(() =>
         {
-            Spacing = 8,
-            Children =
+            var title = Ui.Label(string.Empty, 14, true);
+            title.SetBinding(Label.TextProperty, nameof(ReturnReviewItem.Title));
+            var meta = Ui.Secondary(string.Empty, 11);
+            meta.SetBinding(Label.TextProperty, nameof(ReturnReviewItem.Meta));
+            var today = Ui.Small(text["ImportantToday"]);
+            today.Command = vm.ReturnToTodayCommand;
+            today.SetBinding(Button.CommandParameterProperty, ".");
+            var later = Ui.Small(text["KeepForLater"]);
+            later.Command = vm.ReturnForLaterCommand;
+            later.SetBinding(Button.CommandParameterProperty, ".");
+            var remove = Ui.Small(text["NoLongerNeeded"]);
+            remove.Command = vm.ReturnNoLongerNeededCommand;
+            remove.SetBinding(Button.CommandParameterProperty, ".");
+            var actions = new FlexLayout
             {
-                Ui.Label(text["MorningCheckIn"], 18, true),
-                morningFocus,
-                energy,
-                saveMorning,
-                morningStatus
-            }
-        });
-        morningCard.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.ShowMorningCheckIn));
-
-        var eveningReflection = Ui.Editor(
-            text["EveningReflection"],
-            nameof(DashboardViewModel.EveningReflection));
-        eveningReflection.MinimumHeightRequest = 70;
-        var saveEvening = Ui.Primary(text["SaveEveningCheckIn"]);
-        saveEvening.Command = vm.SaveEveningCommand;
-        var eveningStatus = Ui.Secondary(string.Empty, 11);
-        eveningStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.EveningStatus));
-        var eveningCard = Ui.Card(new VerticalStackLayout
-        {
-            Spacing = 8,
-            Children =
+                Direction = FlexDirection.Row,
+                Wrap = FlexWrap.Wrap,
+                Children = { today, later, remove }
+            };
+            foreach (var button in actions.Children.OfType<Button>())
             {
-                Ui.Label(text["EveningCheckIn"], 18, true),
-                Ui.Secondary(text["UnknownNotFailure"], 11),
-                eveningReflection,
-                saveEvening,
-                eveningStatus
+                button.Margin = new Thickness(0, 0, 6, 6);
             }
-        });
-        eveningCard.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.ShowEveningCheckIn));
-
-        var performanceScore = Ui.Label("--", 38, true);
-        performanceScore.HorizontalTextAlignment = TextAlignment.Center;
-        performanceScore.SetBinding(Label.TextProperty, nameof(DashboardViewModel.PerformanceScore));
-        var performanceMessage = Ui.Secondary(string.Empty, 12);
-        performanceMessage.HorizontalTextAlignment = TextAlignment.Center;
-        performanceMessage.SetBinding(Label.TextProperty, nameof(DashboardViewModel.PerformanceMessage));
-        var performanceCard = Ui.Card(new VerticalStackLayout
-        {
-            Spacing = 5,
-            Children = { Ui.Secondary(text["PerformanceScore"], 13), performanceScore, performanceMessage }
-        });
-
-        var balanceScore = Ui.Label("--", 32, true);
-        balanceScore.SetBinding(Label.TextProperty, nameof(DashboardViewModel.BalanceScore));
-        var wheelLevel = Ui.Label("--", 32, true);
-        wheelLevel.SetBinding(Label.TextProperty, nameof(DashboardViewModel.WheelLevel));
-        var wheelAttention = Ui.Secondary(string.Empty, 12);
-        wheelAttention.SetBinding(Label.TextProperty, nameof(DashboardViewModel.WheelAttention));
-        var balanceMessage = Ui.Secondary(string.Empty, 12);
-        balanceMessage.SetBinding(Label.TextProperty, nameof(DashboardViewModel.BalanceMessage));
-        var openWheel = Ui.Outline(text["OpenLifeWheel"]);
-        openWheel.Clicked += (_, _) => Navigate(AppRoutes.LifeWheel);
-        var balanceGrid = new Grid
-        {
-            ColumnSpacing = 10,
-            ColumnDefinitions =
+            return Ui.Card(new VerticalStackLayout
             {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Star }
-            }
-        };
-        balanceGrid.Add(new VerticalStackLayout { Children = { Ui.Secondary(text["LifeLevel"]), wheelLevel } }, 0, 0);
-        balanceGrid.Add(new VerticalStackLayout { Children = { Ui.Secondary(text["BalanceScore"]), balanceScore } }, 1, 0);
-        var balanceCard = Ui.Card(new VerticalStackLayout
-        {
-            Spacing = 8,
-            Children = { Ui.Label(text["LifeWheel"], 17, true), balanceGrid, wheelAttention, balanceMessage, openWheel }
-        });
-
-        var capture = Action(text["CaptureThought"], AppRoutes.BrainDump, true);
-        var ask = Action(text["AskZistara"], AppRoutes.AskZistara, false);
-        var memory = Action(text["Memory"], AppRoutes.Memory, false);
-        var coach = Action(text["HabitCoach"], AppRoutes.HabitCoach, false);
-        var tasks = Action(text["OpenTasks"], AppRoutes.Tasks, false);
-        var goals = Action(text["OpenGoals"], AppRoutes.Goals, false);
-        var habits = Action(text["OpenHabits"], AppRoutes.Habits, false);
-
-        var quickActions = new FlexLayout
-        {
-            Direction = FlexDirection.Row,
-            Wrap = FlexWrap.Wrap,
-            JustifyContent = FlexJustify.Start,
-            AlignItems = FlexAlignItems.Start,
-            Children = { capture, ask, memory, coach, tasks, goals, habits }
-        };
-        foreach (var button in quickActions.Children.OfType<Button>())
-        {
-            button.Margin = new Thickness(0, 0, 8, 8);
-            button.MinimumWidthRequest = 165;
-        }
-
-        var quickStartCard = Ui.Card(new VerticalStackLayout
-        {
-            Spacing = 10,
-            Children = { Ui.Label(text["QuickStart"], 19, true), Ui.Secondary(text["QuickStartHint"], 13), quickActions }
-        });
-
-        var planSummary = Ui.Secondary(string.Empty, 13);
-        planSummary.SetBinding(Label.TextProperty, nameof(DashboardViewModel.PlanSummary));
-        var planSource = Ui.Secondary(string.Empty, 11);
-        planSource.SetBinding(Label.TextProperty, nameof(DashboardViewModel.PlanSource));
-        var generate = Ui.Primary(text["GeneratePlan"]);
-        generate.Command = vm.GeneratePlanCommand;
-        generate.SetBinding(IsEnabledProperty, nameof(DashboardViewModel.CanGeneratePlan));
-
-        var planStack = new VerticalStackLayout { Spacing = 8 };
-        BindableLayout.SetItemsSource(planStack, vm.PlanItems);
-        BindableLayout.SetItemTemplate(planStack, new DataTemplate(() =>
-        {
-            var type = Ui.Secondary(string.Empty);
-            type.SetBinding(Label.TextProperty,
-                new Binding(nameof(DailyPlanItem.ItemType), converter: new PlanItemTypeTextConverter(text)));
-            var title = Ui.Label(string.Empty, 15, true);
-            title.SetBinding(Label.TextProperty, nameof(DailyPlanItem.Title));
-            var duration = Ui.Secondary(string.Empty, 11);
-            duration.SetBinding(Label.TextProperty,
-                new Binding(nameof(DailyPlanItem.PlannedMinutes), stringFormat: $"{text["EstimatedMinutes"]}: {{0}}"));
-            var reason = Ui.Secondary(string.Empty);
-            reason.SetBinding(Label.TextProperty, nameof(DailyPlanItem.Reason));
-            return Ui.Card(new VerticalStackLayout { Spacing = 4, Children = { type, title, duration, reason } });
+                Spacing = 6,
+                Children = { title, meta, actions }
+            });
         }));
-        planStack.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.HasPlan));
 
-        var planEmpty = Ui.EmptyState(text["NoPlanItems"], text["PlanNotGenerated"]);
-        planEmpty.SetBinding(IsVisibleProperty,
-            new Binding(nameof(DashboardViewModel.HasPlan), converter: new InverseBoolConverter()));
-
-        var habitsStack = new VerticalStackLayout { Spacing = 8 };
-        BindableLayout.SetItemsSource(habitsStack, vm.TodayHabits);
-        BindableLayout.SetItemTemplate(habitsStack, new DataTemplate(() =>
+        var finishReturn = Ui.Outline(text["BuildOnlyToday"]);
+        finishReturn.Command = vm.FinishReturnFlowCommand;
+        var returnCard = Ui.Card(new VerticalStackLayout
         {
-            var name = Ui.Label(string.Empty, 14, true);
-            name.SetBinding(Label.TextProperty, "Habit.Title");
-            var streak = Ui.Secondary(string.Empty);
-            streak.SetBinding(Label.TextProperty,
-                new Binding("CurrentStreak", stringFormat: $"{text["Streak"]}: {{0}}"));
-            var row = new Grid
+            Spacing = 9,
+            Children =
             {
+                Ui.Label(text["WelcomeBackGentleTitle"], 21, true),
+                Ui.Secondary(text["WelcomeBackGentleMessage"], 13),
+                returnStack,
+                finishReturn
+            }
+        });
+        returnCard.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.ShowWelcomeBack));
+
+        var taskStack = new VerticalStackLayout { Spacing = 8 };
+        BindableLayout.SetItemsSource(taskStack, vm.ImportantTasks);
+        BindableLayout.SetItemTemplate(taskStack, new DataTemplate(() =>
+        {
+            var title = Ui.Label(string.Empty, 15, true);
+            title.SetBinding(Label.TextProperty, nameof(TodayTaskItem.Title));
+            var meta = Ui.Secondary(string.Empty, 11);
+            meta.SetBinding(Label.TextProperty, nameof(TodayTaskItem.Meta));
+            var ai = Ui.Secondary(text["ZistaraSuggestion"], 10);
+            ai.SetBinding(IsVisibleProperty, nameof(TodayTaskItem.IsAiSuggested));
+            var complete = Ui.Primary(text["DoneForToday"]);
+            complete.HeightRequest = 40;
+            complete.Command = vm.CompleteImportantTaskCommand;
+            complete.SetBinding(Button.CommandParameterProperty, ".");
+            var grid = new Grid
+            {
+                ColumnSpacing = 10,
                 ColumnDefinitions =
                 {
                     new ColumnDefinition { Width = GridLength.Star },
                     new ColumnDefinition { Width = GridLength.Auto }
                 }
             };
-            row.Add(name, 0, 0);
-            row.Add(streak, 1, 0);
-            return Ui.Card(row);
+            grid.Add(new VerticalStackLayout { Spacing = 3, Children = { title, meta, ai } }, 0, 0);
+            grid.Add(complete, 1, 0);
+            return Ui.Card(grid);
         }));
-        habitsStack.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.HasHabits));
-        var habitsEmpty = Ui.EmptyState(text["TodayHabits"], text["NoHabitsYet"]);
-        habitsEmpty.SetBinding(IsVisibleProperty,
-            new Binding(nameof(DashboardViewModel.HasHabits), converter: new InverseBoolConverter()));
+        taskStack.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.HasImportantTasks));
 
-        var goalsStack = new VerticalStackLayout { Spacing = 8 };
-        BindableLayout.SetItemsSource(goalsStack, vm.ActiveGoals);
-        BindableLayout.SetItemTemplate(goalsStack, new DataTemplate(() =>
+        var noTasks = Ui.EmptyState(text["TodayIsOpen"], text["TodayIsOpenHint"]);
+        noTasks.SetBinding(
+            IsVisibleProperty,
+            new Binding(nameof(DashboardViewModel.HasImportantTasks), converter: new InverseBoolConverter()));
+        var suggest = Ui.Small(text["HelpChooseToday"]);
+        suggest.Command = vm.SuggestPrioritiesCommand;
+        var priorityStatus = Ui.Secondary(string.Empty, 11);
+        priorityStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.PriorityStatus));
+        var tasksCard = Ui.Card(new VerticalStackLayout
         {
-            var name = Ui.Label(string.Empty, 14, true);
-            name.SetBinding(Label.TextProperty, "Goal.Title");
-            var progress = Ui.Secondary(string.Empty);
-            progress.SetBinding(Label.TextProperty, new Binding("ProgressPercent", stringFormat: "{0:0.#}%"));
-            return Ui.Card(new VerticalStackLayout { Spacing = 4, Children = { name, progress } });
-        }));
-        goalsStack.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.HasGoals));
-        var goalsEmpty = Ui.EmptyState(text["ActiveGoals"], text["NoGoalsYet"]);
-        goalsEmpty.SetBinding(IsVisibleProperty,
-            new Binding(nameof(DashboardViewModel.HasGoals), converter: new InverseBoolConverter()));
+            Spacing = 9,
+            Children =
+            {
+                Ui.Label(text["ImportantTasksToday"], 20, true),
+                Ui.Secondary(text["ImportantTasksTodayHint"], 12),
+                taskStack,
+                noTasks,
+                suggest,
+                priorityStatus
+            }
+        });
+
+        var todaySummary = Ui.Secondary(string.Empty, 13);
+        todaySummary.SetBinding(Label.TextProperty, nameof(DashboardViewModel.TodaySummary));
+        todaySummary.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.HasTodaySummary));
+        var buildSummary = Ui.Outline(text["BuildTodaySummary"]);
+        buildSummary.Command = vm.BuildTodaySummaryCommand;
+        var summaryCard = Ui.Card(new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children =
+            {
+                Ui.Label(text["SimpleTodaySummary"], 18, true),
+                Ui.Secondary(text["SimpleTodaySummaryHint"], 11),
+                todaySummary,
+                buildSummary
+            }
+        });
+
+        var captureEditor = Ui.Editor(text["QuickCapturePrompt"], nameof(DashboardViewModel.QuickCaptureText));
+        captureEditor.MinimumHeightRequest = 96;
+        captureEditor.MaximumHeightRequest = 180;
+        var capture = Ui.Primary(text["SaveThoughtNow"]);
+        capture.Command = vm.CaptureCommand;
+        var voice = Ui.Outline(text["SpeakThought"]);
+        voice.Command = vm.StartVoiceCommand;
+        voice.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.CanUseVoice));
+        var captureActions = new Grid
+        {
+            ColumnSpacing = 8,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Star }
+            }
+        };
+        captureActions.Add(capture, 0, 0);
+        captureActions.Add(voice, 1, 0);
+        var captureStatus = Ui.Secondary(string.Empty, 12);
+        captureStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.CaptureStatus));
+        var voiceStatus = Ui.Secondary(string.Empty, 11);
+        voiceStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.VoiceStatus));
+        var captureCard = Ui.Card(new VerticalStackLayout
+        {
+            Spacing = 9,
+            Children =
+            {
+                Ui.Label(text["TellAnythingOnMind"], 21, true),
+                Ui.Secondary(text["QuickCaptureNoFields"], 12),
+                captureEditor,
+                captureActions,
+                captureStatus,
+                voiceStatus
+            }
+        });
+
+        var suggestionType = Ui.Label(string.Empty, 15, true);
+        suggestionType.SetBinding(
+            Label.TextProperty,
+            new Binding(nameof(DashboardViewModel.SuggestionTypeText), stringFormat: $"{text["ZistaraThinksThisIs"]}: {{0}}"));
+        var suggestionTitle = Ui.Label(string.Empty, 16, true);
+        suggestionTitle.SetBinding(Label.TextProperty, "PendingSuggestion.Title");
+        var suggestionDescription = Ui.Secondary(string.Empty, 12);
+        suggestionDescription.SetBinding(Label.TextProperty, "PendingSuggestion.Description");
+        var accept = Ui.Primary(text["AcceptSuggestion"]);
+        accept.Command = vm.AcceptSuggestionCommand;
+        var change = Ui.Outline(text["ChangeSuggestion"]);
+        change.Clicked += async (_, _) => await ChangeSuggestionAsync(text);
+        var ignore = Ui.Small(text["IgnoreSuggestion"]);
+        ignore.Command = vm.IgnoreSuggestionCommand;
+        var suggestionActions = new FlexLayout
+        {
+            Direction = FlexDirection.Row,
+            Wrap = FlexWrap.Wrap,
+            Children = { accept, change, ignore }
+        };
+        foreach (var button in suggestionActions.Children.OfType<Button>())
+        {
+            button.Margin = new Thickness(0, 0, 7, 7);
+        }
+        var suggestionCard = Ui.Card(new VerticalStackLayout
+        {
+            Spacing = 7,
+            Children =
+            {
+                suggestionType,
+                suggestionTitle,
+                suggestionDescription,
+                suggestionActions
+            }
+        });
+        suggestionCard.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.HasPendingSuggestion));
+        var suggestionStatus = Ui.Secondary(string.Empty, 12);
+        suggestionStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.SuggestionStatus));
+
+        var ask = Ui.Primary(text["AskZistara"]);
+        ask.Clicked += (_, _) => Navigate(AppRoutes.AskZistara);
+
+        _tree = new MiniGrowthTreeView();
+        _tree.SetBinding(MiniGrowthTreeView.ProgressProperty, nameof(DashboardViewModel.TreeProgress));
+        var treeStatus = Ui.Secondary(string.Empty, 12);
+        treeStatus.HorizontalTextAlignment = TextAlignment.Center;
+        treeStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.TreeStatus));
+        var treeCard = Ui.Card(new VerticalStackLayout
+        {
+            Spacing = 4,
+            Children =
+            {
+                Ui.Label(text["YourGrowthTree"], 18, true),
+                _tree,
+                treeStatus,
+                Ui.Secondary(text["TreeNeverPunishes"], 11)
+            }
+        });
+
+        var secondaryActions = new FlexLayout
+        {
+            Direction = FlexDirection.Row,
+            Wrap = FlexWrap.Wrap,
+            JustifyContent = FlexJustify.Start,
+            Children =
+            {
+                Action(text["Tasks"], AppRoutes.Tasks),
+                Action(text["Goals"], AppRoutes.Goals),
+                Action(text["Habits"], AppRoutes.Habits),
+                Action(text["Memory"], AppRoutes.Memory),
+                Action(text["LifeGraph"], AppRoutes.LifeGraph),
+                Action(text["Reports"], AppRoutes.Reports),
+                Action(text["Settings"], AppRoutes.Settings)
+            }
+        };
+        foreach (var button in secondaryActions.Children.OfType<Button>())
+        {
+            button.Margin = new Thickness(0, 0, 7, 7);
+        }
+
+        var busy = new ActivityIndicator();
+        busy.SetDynamicResource(ActivityIndicator.ColorProperty, "PrimaryColor");
+        busy.SetBinding(ActivityIndicator.IsRunningProperty, nameof(DashboardViewModel.IsBusy));
+        busy.SetBinding(ActivityIndicator.IsVisibleProperty, nameof(DashboardViewModel.IsBusy));
+
 
         Content = new ScrollView
         {
             Content = new VerticalStackLayout
             {
-                Padding = new Thickness(22, 18, 22, 28),
-                Spacing = 14,
-                MaximumWidthRequest = 1050,
+                Padding = new Thickness(18, 16, 18, 30),
+                Spacing = 12,
+                MaximumWidthRequest = 820,
                 HorizontalOptions = LayoutOptions.Center,
                 Children =
                 {
-                    contextCard,
-                    morningCard,
-                    eveningCard,
-                    quickStartCard,
-                    performanceCard,
-                    balanceCard,
-                    Ui.Label(text["TodayPlan"], 20, true),
-                    planSummary,
-                    planSource,
-                    generate,
-                    planStack,
-                    planEmpty,
-                    Ui.Label(text["TodayHabits"], 20, true),
-                    habitsStack,
-                    habitsEmpty,
-                    Ui.Label(text["ActiveGoals"], 20, true),
-                    goalsStack,
-                    goalsEmpty,
+                    date,
+                    welcome,
+                    aiStatus,
+                    activateFreeAi,
+                    returnCard,
+                    tasksCard,
+                    summaryCard,
+                    captureCard,
+                    suggestionCard,
+                    suggestionStatus,
+                    ask,
+                    treeCard,
+                    Ui.Label(text["OtherSections"], 18, true),
+                    secondaryActions,
+                    busy,
                     Ui.ErrorLabel()
                 }
             }
         };
+
+        _vm.PropertyChanged += OnViewModelPropertyChanged;
     }
 
     protected override async void OnAppearing()
@@ -252,9 +309,56 @@ public sealed class DashboardPage : ContentPage
         await _vm.LoadCommand.ExecuteAsync(null);
     }
 
-    private static Button Action(string title, string route, bool primary)
+    private async Task ChangeSuggestionAsync(LocalizationService text)
     {
-        var button = primary ? Ui.Primary(title) : Ui.Outline(title);
+        if (_vm.PendingSuggestion is null)
+        {
+            return;
+        }
+
+        var task = text["ClassTask"];
+        var goal = text["ClassGoal"];
+        var note = text["ClassNote"];
+        var memory = text["ClassMemory"];
+        var concern = text["ClassConcern"];
+        var habit = text["ClassHabit"];
+        var selected = await DisplayActionSheet(
+            text["ChooseSuggestionType"],
+            text["Cancel"],
+            null,
+            task,
+            goal,
+            note,
+            memory,
+            concern,
+            habit);
+        var classification = selected switch
+        {
+            var x when x == task => BrainDumpClassification.Task,
+            var x when x == goal => BrainDumpClassification.Goal,
+            var x when x == memory => BrainDumpClassification.Memory,
+            var x when x == concern => BrainDumpClassification.Concern,
+            var x when x == habit => BrainDumpClassification.Habit,
+            var x when x == note => BrainDumpClassification.Note,
+            _ => (BrainDumpClassification?)null
+        };
+        if (classification.HasValue)
+        {
+            await _vm.AcceptSuggestionAsCommand.ExecuteAsync(classification.Value);
+        }
+    }
+
+    private async void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(DashboardViewModel.TreePulseToken))
+        {
+            await _tree.CelebrateAsync();
+        }
+    }
+
+    private static Button Action(string title, string route)
+    {
+        var button = Ui.Small(title);
         button.Clicked += (_, _) => Navigate(route);
         return button;
     }

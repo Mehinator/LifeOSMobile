@@ -495,8 +495,17 @@ public sealed class LifeBalanceService(ITaskRepository tasks, IGoalRepository go
             return availableWeight == 0m ? null : Math.Round(weightedTotal / availableWeight, 1);
         }
 
-        var snapshot = new LifeBalanceSnapshot(clock.LocalToday, Score(LifeArea.Career), Score(LifeArea.Health),
-            Score(LifeArea.Learning), Score(LifeArea.PersonalDevelopment), clock.UtcNow);
+        var snapshot = new LifeBalanceSnapshot(
+            clock.LocalToday,
+            Score(LifeArea.Business),
+            Score(LifeArea.Financial),
+            Score(LifeArea.Health),
+            Score(LifeArea.FamilyFriends),
+            Score(LifeArea.LoveRomance),
+            Score(LifeArea.PersonalDevelopmentSpirituality),
+            Score(LifeArea.RecreationEntertainment),
+            Score(LifeArea.LivingEnvironment),
+            clock.UtcNow);
         await snapshots.UpsertAsync(snapshot, ct);
         return snapshot;
     }

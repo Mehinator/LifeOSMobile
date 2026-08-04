@@ -24,6 +24,7 @@ public sealed partial class MemoryViewModel(
     [ObservableProperty] private string _originalText = string.Empty;
     [ObservableProperty] private string _summary = string.Empty;
     [ObservableProperty] private int _selectedKindIndex;
+    [ObservableProperty] private int _selectedAreaIndex;
     [ObservableProperty] private int _selectedScopeIndex = 2;
     [ObservableProperty] private int _selectedSensitivityIndex = 1;
     [ObservableProperty] private int _importance = 3;
@@ -40,13 +41,25 @@ public sealed partial class MemoryViewModel(
     public Task LoadAsync() => RunAsync(async () =>
     {
         var nodes = await service.GetAllAsync(true);
-        Replace(Items, nodes);
+        var visibleMemories = nodes
+            .Where(x => x.Kind is
+                MemoryKind.Memory or
+                MemoryKind.Preference or
+                MemoryKind.Constraint or
+                MemoryKind.Decision or
+                MemoryKind.Event or
+                MemoryKind.Emotion)
+            .OrderByDescending(x => x.OccurredAtUtc ?? x.RecordedAtUtc)
+            .ToArray();
+        Replace(Items, visibleMemories);
         HasItems = Items.Count > 0;
 
         var selectedId = SelectedRelatedMemory?.Id;
         RelatedChoices.Clear();
         RelatedChoices.Add(new MemoryChoice(null, "—"));
-        foreach (var node in nodes)
+        foreach (var node in nodes
+                     .Where(x => x.Kind != MemoryKind.LifeArea)
+                     .OrderBy(x => x.Title))
         {
             RelatedChoices.Add(new MemoryChoice(node.Id, node.Title));
         }
@@ -82,19 +95,34 @@ public sealed partial class MemoryViewModel(
             normalizedTitle,
             normalizedOriginal,
             string.IsNullOrWhiteSpace(Summary) ? normalizedTitle : Summary.Trim(),
-            (MemoryKind)Math.Clamp(SelectedKindIndex, 0, 8),
+            (MemoryKind)Math.Clamp(SelectedKindIndex, 0, Enum.GetValues<MemoryKind>().Length - 1),
             (MemoryScope)Math.Clamp(SelectedScopeIndex, 0, 2),
             (MemorySensitivity)Math.Clamp(SelectedSensitivityIndex, 0, 2),
             Math.Clamp(Importance, 1, 5),
             occurred,
             validUntil);
 
+        if (SelectedAreaIndex > 0)
+        {
+            var area = (LifeArea)Math.Clamp(SelectedAreaIndex - 1, 0, LifeAreaCatalog.All.Count - 1);
+            var areaNode = await service.FindOrCreateExplicitAsync(
+                LifeAreaCatalog.Title(text, area),
+                LifeAreaCatalog.Title(text, area),
+                LifeAreaCatalog.Description(text, area),
+                MemoryKind.LifeArea,
+                importance: 5);
+            await service.LinkIfMissingAsync(node.Id, areaNode.Id, MemoryRelationType.BelongsToArea);
+        }
+
         if (SelectedRelatedMemory?.Id is Guid relatedId && relatedId != node.Id)
         {
             await service.LinkAsync(
                 node.Id,
                 relatedId,
-                (MemoryRelationType)Math.Clamp(SelectedRelationIndex, 0, 6));
+                (MemoryRelationType)Math.Clamp(
+                    SelectedRelationIndex,
+                    0,
+                    Enum.GetValues<MemoryRelationType>().Length - 1));
         }
 
         context.MarkMeaningfulActivity();
@@ -127,6 +155,7 @@ public sealed partial class MemoryViewModel(
         OriginalText = string.Empty;
         Summary = string.Empty;
         SelectedKindIndex = 0;
+        SelectedAreaIndex = 0;
         SelectedScopeIndex = 2;
         SelectedSensitivityIndex = 1;
         Importance = 3;

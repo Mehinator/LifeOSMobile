@@ -17,7 +17,7 @@ public sealed partial class GoalsViewModel(
     [ObservableProperty] private string _editorTitle = string.Empty;
     [ObservableProperty] private string _description = string.Empty;
     [ObservableProperty] private int _importance = 3;
-    [ObservableProperty] private int _selectedAreaIndex = 3;
+    [ObservableProperty] private int _selectedAreaIndex = (int)LifeArea.PersonalDevelopmentSpirituality;
     [ObservableProperty] private bool _useTargetDate;
     [ObservableProperty] private DateTime _targetDate = clock.LocalToday.AddMonths(1).ToDateTime(TimeOnly.MinValue);
     [ObservableProperty] private Guid? _editingId;
@@ -31,7 +31,7 @@ public sealed partial class GoalsViewModel(
     [RelayCommand]
     private Task SaveAsync() => RunAsync(async () =>
     {
-        var area = (LifeArea)Math.Clamp(SelectedAreaIndex, 0, 3);
+        var area = (LifeArea)Math.Clamp(SelectedAreaIndex, 0, 7);
         DateTimeOffset? target = UseTargetDate
             ? clock.ToUtcStartOfDay(DateOnly.FromDateTime(TargetDate).AddDays(1)).AddTicks(-1)
             : null;
@@ -103,7 +103,7 @@ public sealed partial class GoalsViewModel(
         EditorTitle = string.Empty;
         Description = string.Empty;
         Importance = 3;
-        SelectedAreaIndex = 3;
+        SelectedAreaIndex = (int)LifeArea.PersonalDevelopmentSpirituality;
         UseTargetDate = false;
         TargetDate = DefaultTargetDate();
         OnPropertyChanged(nameof(IsEditing));

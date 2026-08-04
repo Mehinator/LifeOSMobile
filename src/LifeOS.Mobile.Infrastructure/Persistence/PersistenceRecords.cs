@@ -49,6 +49,8 @@ public sealed class HabitRecord : RecordBase
     [Indexed] public int LifeArea { get; set; }
     public string StartDate { get; set; } = string.Empty;
     public bool IsActive { get; set; }
+    public int Direction { get; set; }
+    public int? DailyLimitMinutes { get; set; }
 }
 
 [Table("HabitCompletions")]
@@ -80,6 +82,7 @@ public sealed class BrainDumpRecord : RecordBase
     public string? CreatedEntityType { get; set; }
     public string? AiProvider { get; set; }
     public string? FailureMessage { get; set; }
+    public string? SuggestionJson { get; set; }
 }
 
 [Table("Notes")]
@@ -132,11 +135,19 @@ public sealed class WeeklyReviewRecord : RecordBase
 public sealed class LifeBalanceRecord : RecordBase
 {
     [Indexed] public string SnapshotDate { get; set; } = string.Empty;
-    public double? CareerScore { get; set; }
+    public double? BusinessScore { get; set; }
+    public double? FinancialScore { get; set; }
     public double? HealthScore { get; set; }
+    public double? FamilyFriendsScore { get; set; }
+    public double? LoveRomanceScore { get; set; }
+    public double? PersonalDevelopmentSpiritualityScore { get; set; }
+    public double? RecreationEntertainmentScore { get; set; }
+    public double? LivingEnvironmentScore { get; set; }
+    public double? OverallScore { get; set; }
+    // Legacy 0.3.x columns retained only so existing SQLite files migrate safely.
+    public double? CareerScore { get; set; }
     public double? LearningScore { get; set; }
     public double? PersonalDevelopmentScore { get; set; }
-    public double? OverallScore { get; set; }
 }
 
 [Table("SchemaVersions")]

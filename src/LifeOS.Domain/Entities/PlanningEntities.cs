@@ -129,22 +129,101 @@ public sealed class WeeklyReview : Entity
 public sealed class LifeBalanceSnapshot : Entity
 {
     private LifeBalanceSnapshot(Guid id) : base(id) { }
-    public LifeBalanceSnapshot(DateOnly date, decimal? career, decimal? health, decimal? learning,
-        decimal? personalDevelopment, DateTimeOffset now, Guid? id = null) : base(id)
+
+    public LifeBalanceSnapshot(
+        DateOnly date,
+        decimal? business,
+        decimal? financial,
+        decimal? health,
+        decimal? familyFriends,
+        decimal? loveRomance,
+        decimal? personalDevelopmentSpirituality,
+        decimal? recreationEntertainment,
+        decimal? livingEnvironment,
+        DateTimeOffset now,
+        Guid? id = null) : base(id)
     {
-        SnapshotDate = date; CareerScore = Normalize(career); HealthScore = Normalize(health);
-        LearningScore = Normalize(learning); PersonalDevelopmentScore = Normalize(personalDevelopment);
-        var scores = new[] { CareerScore, HealthScore, LearningScore, PersonalDevelopmentScore }.Where(x => x.HasValue).Select(x => x!.Value).ToArray();
+        SnapshotDate = date;
+        BusinessScore = Normalize(business);
+        FinancialScore = Normalize(financial);
+        HealthScore = Normalize(health);
+        FamilyFriendsScore = Normalize(familyFriends);
+        LoveRomanceScore = Normalize(loveRomance);
+        PersonalDevelopmentSpiritualityScore = Normalize(personalDevelopmentSpirituality);
+        RecreationEntertainmentScore = Normalize(recreationEntertainment);
+        LivingEnvironmentScore = Normalize(livingEnvironment);
+        var scores = Scores().Where(x => x.HasValue).Select(x => x!.Value).ToArray();
         OverallScore = scores.Length == 0 ? null : Math.Round(scores.Average(), 1);
         SetAudit(now, now, null);
     }
+
     public DateOnly SnapshotDate { get; private set; }
-    public decimal? CareerScore { get; private set; }
+    public decimal? BusinessScore { get; private set; }
+    public decimal? FinancialScore { get; private set; }
     public decimal? HealthScore { get; private set; }
-    public decimal? LearningScore { get; private set; }
-    public decimal? PersonalDevelopmentScore { get; private set; }
+    public decimal? FamilyFriendsScore { get; private set; }
+    public decimal? LoveRomanceScore { get; private set; }
+    public decimal? PersonalDevelopmentSpiritualityScore { get; private set; }
+    public decimal? RecreationEntertainmentScore { get; private set; }
+    public decimal? LivingEnvironmentScore { get; private set; }
     public decimal? OverallScore { get; private set; }
+
+    public decimal? GetScore(LifeArea area) => area switch
+    {
+        LifeArea.Business => BusinessScore,
+        LifeArea.Financial => FinancialScore,
+        LifeArea.Health => HealthScore,
+        LifeArea.FamilyFriends => FamilyFriendsScore,
+        LifeArea.LoveRomance => LoveRomanceScore,
+        LifeArea.PersonalDevelopmentSpirituality => PersonalDevelopmentSpiritualityScore,
+        LifeArea.RecreationEntertainment => RecreationEntertainmentScore,
+        LifeArea.LivingEnvironment => LivingEnvironmentScore,
+        _ => null
+    };
+
+    private IEnumerable<decimal?> Scores()
+    {
+        yield return BusinessScore;
+        yield return FinancialScore;
+        yield return HealthScore;
+        yield return FamilyFriendsScore;
+        yield return LoveRomanceScore;
+        yield return PersonalDevelopmentSpiritualityScore;
+        yield return RecreationEntertainmentScore;
+        yield return LivingEnvironmentScore;
+    }
+
     private static decimal? Normalize(decimal? score) => score.HasValue ? Math.Clamp(score.Value, 0m, 100m) : null;
-    public static LifeBalanceSnapshot Rehydrate(Guid id, DateOnly date, decimal? career, decimal? health,
-        decimal? learning, decimal? personal, decimal? overall, DateTimeOffset created, DateTimeOffset updated) { var x = new LifeBalanceSnapshot(id) { SnapshotDate=date, CareerScore=career, HealthScore=health, LearningScore=learning, PersonalDevelopmentScore=personal, OverallScore=overall }; x.SetAudit(created, updated, null); return x; }
+
+    public static LifeBalanceSnapshot Rehydrate(
+        Guid id,
+        DateOnly date,
+        decimal? business,
+        decimal? financial,
+        decimal? health,
+        decimal? familyFriends,
+        decimal? loveRomance,
+        decimal? personalDevelopmentSpirituality,
+        decimal? recreationEntertainment,
+        decimal? livingEnvironment,
+        decimal? overall,
+        DateTimeOffset created,
+        DateTimeOffset updated)
+    {
+        var snapshot = new LifeBalanceSnapshot(id)
+        {
+            SnapshotDate = date,
+            BusinessScore = business,
+            FinancialScore = financial,
+            HealthScore = health,
+            FamilyFriendsScore = familyFriends,
+            LoveRomanceScore = loveRomance,
+            PersonalDevelopmentSpiritualityScore = personalDevelopmentSpirituality,
+            RecreationEntertainmentScore = recreationEntertainment,
+            LivingEnvironmentScore = livingEnvironment,
+            OverallScore = overall
+        };
+        snapshot.SetAudit(created, updated, null);
+        return snapshot;
+    }
 }

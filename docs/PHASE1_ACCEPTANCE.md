@@ -72,14 +72,16 @@
 - [x] Provider source and reason are shown.
 - [x] Coach mission replaces a duplicate generic habit suggestion.
 
-## Memory and Life Graph
+## Memory and Life Atlas
 
 - [x] Create explicit memory.
 - [x] Set kind, scope, sensitivity, importance, occurred date, and expiry.
 - [x] Create relationships.
 - [x] Confirm or delete memory.
 - [x] Ask Zistara memory proposal requires confirmation.
-- [x] Graph supports pan and zoom.
+- [x] Atlas provides timeline, fixed-area, focused-relationship, and insight views.
+- [x] Focused graph supports pan, pinch/button zoom, fit, node selection, and relation creation.
+- [x] Tasks, goals, habits, explicit conversation entities, and fixed life areas can appear in the atlas.
 - [x] Unconfirmed inference has distinct styling.
 
 ## Ask Zistara
@@ -103,11 +105,12 @@
 
 ## Reports
 
-- [x] Weekly measured metrics.
+- [x] Daily, weekly, and monthly measured periods.
+- [x] Evidence-based suggestions are limited to the daily report.
 - [x] Only explicit skipped habit activity contributes to missed habit count.
 - [x] Goal progress summary.
 - [x] Provider/local source label.
-- [x] Life Balance.
+- [x] Fixed eight-area Life Wheel and evidence-gated performance scoring.
 
 ## Validation still required on developer machine
 

@@ -15,7 +15,7 @@ internal sealed class LifeWheelCanvas : ContentView
         Content = _graphics;
     }
 
-    public void SetData(IReadOnlyList<LifeWheelDomainInput> domains)
+    public void SetData(IReadOnlyList<LifeAreaInput> domains)
     {
         _drawable.SetData(domains);
         _graphics.Invalidate();
@@ -24,9 +24,9 @@ internal sealed class LifeWheelCanvas : ContentView
 
 internal sealed class LifeWheelDrawable : IDrawable
 {
-    private IReadOnlyList<LifeWheelDomainInput> _domains = Array.Empty<LifeWheelDomainInput>();
+    private IReadOnlyList<LifeAreaInput> _domains = Array.Empty<LifeAreaInput>();
 
-    public void SetData(IReadOnlyList<LifeWheelDomainInput> domains) => _domains = domains.ToArray();
+    public void SetData(IReadOnlyList<LifeAreaInput> domains) => _domains = domains.ToArray();
 
     public void Draw(ICanvas canvas, RectF dirtyRect)
     {

@@ -11,7 +11,9 @@ public sealed class DeviceAiClient(
     IAiProviderStore providerStore,
     IUserPrivacySettings privacySettings,
     IClock clock,
-    IDiagnosticLogger diagnostics) :
+    IDiagnosticLogger diagnostics,
+    PuterAiBridgeService freeAiBridge,
+    FreeAiQuotaService freeAiQuota) :
     IBrainDumpClassifier,
     IDailyPlanAdvisor,
     IWeeklyReviewAdvisor,
@@ -24,8 +26,8 @@ public sealed class DeviceAiClient(
     };
 
     private AiRuntimeSnapshot _current = new(
-        "Local rules",
-        "local",
+        "Zistara Free AI",
+        "local-fallback",
         false,
         true,
         string.Empty,
@@ -54,21 +56,17 @@ public sealed class DeviceAiClient(
                 "classify_brain_dump",
                 """
                 You are Zistara's conservative capture assistant.
-                Never convert an assumption into a fact. Classify the supplied text as Task, Goal, Habit, or Note.
+                Never convert an assumption into a fact. Classify the supplied text as Task, Goal, Note, Memory, or Concern. Use Habit only when the user explicitly describes a repeated behavior.
                 Keep the title concise. Use only these priority values: Low, Medium, High, Critical.
-                Use only these life areas when supported by the text: Career, Health, Learning, PersonalDevelopment.
+                Use only these fixed life areas when supported by the text: Business, Financial, Health, FamilyFriends, LoveRomance, PersonalDevelopmentSpirituality, RecreationEntertainment, LivingEnvironment.
                 If the area is unknown, return null. Return JSON only.
                 """,
                 payload,
                 ct);
 
-            var classification = Enum.TryParse<BrainDumpClassification>(result.Value.Type, true, out var parsedType)
-                ? parsedType
-                : BrainDumpClassification.Note;
-            var priority = Enum.TryParse<TaskPriority>(result.Value.Priority, true, out var parsedPriority)
-                ? parsedPriority
-                : TaskPriority.Medium;
-            LifeArea? area = Enum.TryParse<LifeArea>(result.Value.LifeArea, true, out var parsedArea)
+            var classification = ParseEnum(result.Value.Type, BrainDumpClassification.Note);
+            var priority = ParseEnum(result.Value.Priority, TaskPriority.Medium);
+            LifeArea? area = Enum.TryParse<LifeArea>(JsonText(result.Value.LifeArea), true, out var parsedArea)
                 ? parsedArea
                 : null;
 
@@ -209,6 +207,8 @@ public sealed class DeviceAiClient(
                 Only consider daily capacity when hasCapacityLimit is true. When it is false, never mention or invent a capacity limit.
                 Do not invent exact clock slots when no availability blocks are supplied. You may suggest durations or ask the user for their free windows.
                 A proposedMemory is only a draft and will require user confirmation. Do not claim it was saved.
+                When proposedMemory is present, kind must be one of Memory, Preference, Constraint, Decision, Event, Person, Place, Skill, Topic, Organization, Activity, Habit, Game, Goal, Task, Emotion, Routine, Role, LifeArea.
+                scope must be Temporary, Working, or LongTerm. factStatus must be ExplicitFact, ImportedFact, ObservedPattern, Inference, or ConfirmedInference.
                 Return JSON only with message, evidenceSummary, and optional proposedMemory.
                 """,
                 payload,
@@ -245,6 +245,40 @@ public sealed class DeviceAiClient(
         }
     }
 
+    public async Task<string> SummarizeTodayAsync(
+        AssistantContext context,
+        string language,
+        CancellationToken ct = default)
+    {
+        if (!privacySettings.AiProcessingAllowed)
+        {
+            SetLocal("AI processing consent is disabled.");
+            return LocalTodaySummary(context, language);
+        }
+
+        try
+        {
+            var payload = JsonSerializer.Serialize(context, JsonOptions);
+            var result = await GenerateStructuredAsync<TodaySummaryDto>(
+                "today_summary",
+                """
+                You are Zistara's calm daily summary assistant.
+                Use only the supplied tasks, goals, habits, check-in, capacity, and confirmed context.
+                Write one short paragraph with no guilt, no streak pressure, and no invented causes.
+                Mention at most one useful next focus. Return JSON only with a summary property.
+                """,
+                payload,
+                ct);
+            return Limit(result.Value.Summary, 500, LocalTodaySummary(context, language));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await LogFallbackAsync("TodaySummary", ex, ct);
+            SetLocal(ex.Message);
+            return LocalTodaySummary(context, language);
+        }
+    }
+
     public async Task<AiConnectionTestResult> TestConfigurationAsync(
         AiProviderConfiguration configuration,
         CancellationToken ct = default)
@@ -253,6 +287,29 @@ public sealed class DeviceAiClient(
         {
             SetLocal(string.Empty);
             return new AiConnectionTestResult(true, "Local mode is ready.", configuration.DisplayName, configuration.Model);
+        }
+
+        if (configuration.Kind == AiProviderKind.ZistaraFree)
+        {
+            if (!freeAiBridge.Current.BrowserReady)
+            {
+                return new AiConnectionTestResult(
+                    false,
+                    "Open AI settings and wait for the free AI activation panel to load.",
+                    configuration.DisplayName,
+                    configuration.Model,
+                    "BridgeNotReady");
+            }
+
+            if (!freeAiBridge.Current.IsAuthenticated)
+            {
+                return new AiConnectionTestResult(
+                    false,
+                    "Activate Zistara Free AI once. No API key is required.",
+                    configuration.DisplayName,
+                    configuration.Model,
+                    "ActivationRequired");
+            }
         }
 
         try
@@ -269,9 +326,12 @@ public sealed class DeviceAiClient(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             SetLocal(ex.Message);
-            var code = ex is AiProviderException providerException
-                ? providerException.Code
-                : "UnexpectedError";
+            var code = ex switch
+            {
+                AiProviderException providerException => providerException.Code,
+                PuterFreeAiException puterException => puterException.Code,
+                _ => "UnexpectedError"
+            };
             await diagnostics.LogAsync(
                 DiagnosticLevel.Error,
                 "AI",
@@ -309,6 +369,19 @@ public sealed class DeviceAiClient(
                 "No external AI provider is configured.");
         }
 
+        FreeAiOperation? quotaOperation = null;
+        if (configuration.Kind == AiProviderKind.ZistaraFree)
+        {
+            quotaOperation = MapQuotaOperation(operation);
+            var quota = freeAiQuota.Get(quotaOperation.Value);
+            if (quotaOperation != FreeAiOperation.ConnectionTest && quota.Remaining <= 0)
+            {
+                throw new AiProviderException(
+                    "QuotaExceeded",
+                    $"Zistara Free AI daily allowance is finished for this feature. It resets tomorrow. Local features still work. ({quota.Limit}/day)");
+            }
+        }
+
         var startedAt = DateTimeOffset.UtcNow;
         await diagnostics.LogAsync(
             DiagnosticLevel.Information,
@@ -333,13 +406,20 @@ public sealed class DeviceAiClient(
             Respond with one valid JSON object. Do not use Markdown fences.
             """;
 
-        var json = configuration.Kind == AiProviderKind.Gemini
-            ? await CallGeminiAsync(configuration, combined, ct)
-            : await CallOpenAiCompatibleAsync(configuration, combined, ct);
+        var json = configuration.Kind switch
+        {
+            AiProviderKind.ZistaraFree => await freeAiBridge.GenerateAsync(combined, configuration.Model, ct),
+            AiProviderKind.Gemini => await CallGeminiAsync(configuration, combined, ct),
+            _ => await CallOpenAiCompatibleAsync(configuration, combined, ct)
+        };
         var value = JsonSerializer.Deserialize<T>(CleanJson(json), JsonOptions)
             ?? throw new AiProviderException(
                 "InvalidResponse",
                 "The AI response was empty or invalid.");
+        if (quotaOperation.HasValue)
+        {
+            freeAiQuota.TryConsume(quotaOperation.Value, out _);
+        }
         SetConnected(configuration);
         await diagnostics.LogAsync(
             DiagnosticLevel.Information,
@@ -522,17 +602,25 @@ public sealed class DeviceAiClient(
         var value = text.Trim();
         var lower = value.ToLowerInvariant();
         var habit = ContainsAny(lower, "every day", "daily", "habit", "هر روز", "روزانه", "عادت");
-        var goal = ContainsAny(lower, "i want to", "become", "learn", "می خواهم", "میخوام", "یاد بگیر", "هدف");
-        var note = ContainsAny(lower, "note", "remember", "memory", "یادداشت", "به خاطر بسپار", "خاطره");
-        var type = habit ? BrainDumpClassification.Habit : goal ? BrainDumpClassification.Goal : note ? BrainDumpClassification.Note : BrainDumpClassification.Task;
+        var goal = ContainsAny(lower, "i want to", "become", "learn", "می خواهم", "می‌خواهم", "میخوام", "یاد بگیر", "هدف");
+        var concern = ContainsAny(lower, "worried", "worry", "anxious", "concern", "نگران", "نگرانی", "اضطراب", "دلشوره");
+        var memory = ContainsAny(lower, "memory", "remember when", "خاطره", "یادم میاد", "یادم آمد", "به یاد دارم");
+        var note = ContainsAny(lower, "note", "remember", "یادداشت", "به خاطر بسپار");
+        var type = habit
+            ? BrainDumpClassification.Habit
+            : goal
+                ? BrainDumpClassification.Goal
+                : concern
+                    ? BrainDumpClassification.Concern
+                    : memory
+                        ? BrainDumpClassification.Memory
+                        : note
+                            ? BrainDumpClassification.Note
+                            : BrainDumpClassification.Task;
         var priority = ContainsAny(lower, "urgent", "asap", "فوری", "ضروری")
             ? TaskPriority.Critical
             : ContainsAny(lower, "important", "مهم") ? TaskPriority.High : TaskPriority.Medium;
-        LifeArea? area = ContainsAny(lower, "exercise", "health", "ورزش", "سلامت")
-            ? LifeArea.Health
-            : ContainsAny(lower, "english", "book", "learn", "study", "انگلیسی", "کتاب", "یادگیری", "مطالعه")
-                ? LifeArea.Learning
-                : null;
+        LifeArea? area = LifeAreaCatalog.InferFromText(value);
         return new ClassificationAdvice(type, ShortTitle(value), null, priority, area, .6m, "Local rules");
     }
 
@@ -670,6 +758,31 @@ public sealed class DeviceAiClient(
             null);
     }
 
+    private static string LocalTodaySummary(AssistantContext context, string language)
+    {
+        var fa = language.StartsWith("fa", StringComparison.OrdinalIgnoreCase);
+        var openTasks = context.Tasks.Count;
+        var completedHabits = context.Habits.Count(x => x.CompletedToday);
+        var openHabits = Math.Max(0, context.Habits.Count - completedHabits);
+        var focus = context.Tasks
+            .OrderByDescending(x => x.Priority)
+            .ThenBy(x => x.DueDateUtc ?? DateTimeOffset.MaxValue)
+            .FirstOrDefault()?.Title;
+
+        if (fa)
+        {
+            var summary = $"امروز {openTasks} کار باز و {openHabits} عادت انجام‌نشده داری؛ {completedHabits} عادت هم انجام شده است.";
+            return string.IsNullOrWhiteSpace(focus)
+                ? $"{summary} لازم نیست روز را شلوغ کنی؛ یک قدم کوچک کافی است."
+                : $"{summary} برای شروع می‌توانی فقط روی «{focus}» تمرکز کنی.";
+        }
+
+        var english = $"Today you have {openTasks} open tasks and {openHabits} unfinished habits; {completedHabits} habits are already complete.";
+        return string.IsNullOrWhiteSpace(focus)
+            ? $"{english} The day does not need to be crowded; one small step is enough."
+            : $"{english} A calm next focus could be '{focus}'.";
+    }
+
     private Task LogFallbackAsync(string operation, Exception exception, CancellationToken ct) =>
         diagnostics.LogAsync(
             DiagnosticLevel.Warning,
@@ -756,9 +869,21 @@ public sealed class DeviceAiClient(
     }
 
     private static string SafeHost(string baseUrl) =>
-        Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri)
-            ? uri.Host
-            : string.Empty;
+        baseUrl.StartsWith("puter://", StringComparison.OrdinalIgnoreCase)
+            ? "puter.com"
+            : Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri)
+                ? uri.Host
+                : string.Empty;
+
+    private static FreeAiOperation MapQuotaOperation(string operation) => operation switch
+    {
+        "classify_brain_dump" => FreeAiOperation.QuickCapture,
+        "daily_capacity_plan" => FreeAiOperation.TodayPriorities,
+        "ask_zistara" => FreeAiOperation.AskZistara,
+        "weekly_review" => FreeAiOperation.WeeklyReview,
+        "connection_test" => FreeAiOperation.ConnectionTest,
+        _ => FreeAiOperation.TodaySummary
+    };
 
     private void SetConnected(AiProviderConfiguration configuration)
     {
@@ -786,6 +911,43 @@ public sealed class DeviceAiClient(
 
     private static TEnum ParseEnum<TEnum>(string? value, TEnum fallback) where TEnum : struct, Enum =>
         Enum.TryParse<TEnum>(value, true, out var parsed) ? parsed : fallback;
+
+    private static TEnum ParseEnum<TEnum>(JsonElement value, TEnum fallback) where TEnum : struct, Enum
+    {
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            return ParseEnum(value.GetString(), fallback);
+        }
+
+        if (value.ValueKind == JsonValueKind.Number &&
+            value.TryGetInt32(out var numeric) &&
+            Enum.IsDefined(typeof(TEnum), numeric))
+        {
+            return (TEnum)Enum.ToObject(typeof(TEnum), numeric);
+        }
+
+        if (value.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in value.EnumerateObject())
+            {
+                if (property.Name.Equals("value", StringComparison.OrdinalIgnoreCase) ||
+                    property.Name.Equals("name", StringComparison.OrdinalIgnoreCase) ||
+                    property.Name.Equals("kind", StringComparison.OrdinalIgnoreCase) ||
+                    property.Name.Equals("type", StringComparison.OrdinalIgnoreCase))
+                {
+                    return ParseEnum(property.Value, fallback);
+                }
+            }
+        }
+
+        if (value.ValueKind == JsonValueKind.Array)
+        {
+            var first = value.EnumerateArray().FirstOrDefault();
+            return first.ValueKind == JsonValueKind.Undefined ? fallback : ParseEnum(first, fallback);
+        }
+
+        return fallback;
+    }
 
     private static string CleanJson(string value)
     {
@@ -835,17 +997,18 @@ public sealed class DeviceAiClient(
 
     private sealed record ProviderResult<T>(T Value, string Provider);
     private sealed record ConnectionDto(bool Ok, string Message);
+    private sealed record TodaySummaryDto(string Summary);
     private sealed record ClassificationDto(
-        string Type,
+        JsonElement Type,
         string Title,
         string? Description,
-        string Priority,
-        string? LifeArea,
+        JsonElement Priority,
+        JsonElement LifeArea,
         decimal Confidence);
     private sealed record PlanningDto(string Summary, IReadOnlyList<PlanningItemDto>? Items);
     private sealed record PlanningItemDto(
         string SourceId,
-        string ItemType,
+        JsonElement ItemType,
         string Title,
         int Rank,
         string Reason,
@@ -859,9 +1022,9 @@ public sealed class DeviceAiClient(
         string Title,
         string OriginalText,
         string Summary,
-        string Kind,
-        string Scope,
-        string FactStatus,
+        JsonElement Kind,
+        JsonElement Scope,
+        JsonElement FactStatus,
         decimal Confidence,
         DateTimeOffset? ValidUntilUtc);
 }

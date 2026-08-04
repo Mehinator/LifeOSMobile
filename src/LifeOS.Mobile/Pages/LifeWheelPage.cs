@@ -73,6 +73,7 @@ public sealed class LifeWheelPage : ContentPage
                         {
                             Ui.Label(text["LifeWheelIntro"], 18, true),
                             Ui.Secondary(text["LifeWheelQuestionsHint"], 12),
+                            Ui.Secondary(text["LifeAreaFixedNote"], 11),
                             name
                         }
                     }),
@@ -106,18 +107,21 @@ public sealed class LifeWheelPage : ContentPage
     private View DomainEditor(LocalizationService text)
     {
         var title = Ui.Label(string.Empty, 16, true);
-        title.SetBinding(Label.TextProperty, nameof(LifeWheelDomainInput.Title));
+        title.SetBinding(Label.TextProperty, nameof(LifeAreaInput.Title));
 
-        var satisfaction = SliderRow(text["CurrentSatisfaction"], nameof(LifeWheelDomainInput.Satisfaction));
-        var importance = SliderRow(text["ThreeMonthImportance"], nameof(LifeWheelDomainInput.Importance));
-        var target = SliderRow(text["DesiredLevel"], nameof(LifeWheelDomainInput.Target));
+        var description = Ui.Secondary(string.Empty, 11);
+        description.SetBinding(Label.TextProperty, nameof(LifeAreaInput.Description));
+
+        var satisfaction = SliderRow(text["CurrentSatisfaction"], nameof(LifeAreaInput.Satisfaction));
+        var importance = SliderRow(text["ThreeMonthImportance"], nameof(LifeAreaInput.Importance));
+        var target = SliderRow(text["DesiredLevel"], nameof(LifeAreaInput.Target));
         var focus = new Switch();
-        focus.SetBinding(Switch.IsToggledProperty, nameof(LifeWheelDomainInput.IsFocus), BindingMode.TwoWay);
+        focus.SetBinding(Switch.IsToggledProperty, nameof(LifeAreaInput.IsFocus), BindingMode.TwoWay);
 
         return Ui.Card(new VerticalStackLayout
         {
             Spacing = 8,
-            Children = { title, satisfaction, importance, target, Ui.SettingRow(text["FocusArea"], focus) }
+            Children = { title, description, satisfaction, importance, target, Ui.SettingRow(text["FocusArea"], focus) }
         });
     }
 
@@ -157,7 +161,7 @@ public sealed class LifeWheelPage : ContentPage
     {
         if (e.NewItems is not null)
         {
-            foreach (LifeWheelDomainInput item in e.NewItems)
+            foreach (LifeAreaInput item in e.NewItems)
             {
                 item.PropertyChanged += OnDomainChanged;
             }

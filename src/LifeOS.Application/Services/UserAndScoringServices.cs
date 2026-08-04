@@ -8,7 +8,7 @@ public sealed record LifeWheelSummary(
     IReadOnlyList<LifeWheelAssessment> Assessments,
     decimal OverallLevel,
     decimal BalanceScore,
-    LifeWheelDomain? AttentionDomain,
+    LifeArea? AttentionDomain,
     DateOnly? AssessmentDate);
 
 public sealed class UserProfileService(IUserProfileRepository profiles, IClock clock)
@@ -47,7 +47,7 @@ public sealed class LifeWheelService(ILifeWheelRepository wheel, IClock clock)
         wheel.GetHistoryAsync(assessmentCount, ct);
 
     public async Task<LifeWheelSummary> SaveAsync(
-        IReadOnlyList<(LifeWheelDomain Domain, int Satisfaction, int Importance, int Target, bool IsFocus)> values,
+        IReadOnlyList<(LifeArea Domain, int Satisfaction, int Importance, int Target, bool IsFocus)> values,
         CancellationToken ct = default)
     {
         var date = clock.LocalToday;
@@ -68,8 +68,8 @@ public sealed class LifeWheelService(ILifeWheelRepository wheel, IClock clock)
         return BuildSummary(assessments);
     }
 
-    public static IReadOnlyList<(LifeWheelDomain Domain, int Satisfaction, int Importance, int Target, bool IsFocus)> Defaults() =>
-        Enum.GetValues<LifeWheelDomain>()
+    public static IReadOnlyList<(LifeArea Domain, int Satisfaction, int Importance, int Target, bool IsFocus)> Defaults() =>
+        Enum.GetValues<LifeArea>()
             .Select(x => (x, 5, 5, 7, false))
             .ToArray();
 

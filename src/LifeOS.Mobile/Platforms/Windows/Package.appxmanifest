@@ -4,7 +4,7 @@
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   IgnorableNamespaces="uap mp">
-  <Identity Name="com.mehranfarashahi.zistara" Publisher="CN=Mehran Farashahi" Version="0.3.4.0" />
+  <Identity Name="com.mehranfarashahi.zistara" Publisher="CN=Mehran Farashahi" Version="0.3.8.0" />
   <mp:PhoneIdentity PhoneProductId="c44d94dd-2960-48a8-84df-b158b3b7fb77" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
   <Properties>
     <DisplayName>Zistara</DisplayName>
@@ -28,5 +28,5 @@
       </uap:VisualElements>
     </Application>
   </Applications>
-  <Capabilities><Capability Name="internetClient" /></Capabilities>
+  <Capabilities><Capability Name="internetClient" /><DeviceCapability Name="microphone" /></Capabilities>
 </Package>

@@ -59,10 +59,10 @@ internal static class RecordMapper
     public static HabitRecord ToRecord(this Habit x) => new()
     {
         Id=x.Id.ToString("D"), Title=x.Title, Description=x.Description, LifeArea=(int)x.LifeArea,
-        StartDate=Date(x.StartDate), IsActive=x.IsActive, CreatedAtUtcMs=Ms(x.CreatedAtUtc), UpdatedAtUtcMs=Ms(x.UpdatedAtUtc), DeletedAtUtcMs=Ms(x.DeletedAtUtc)
+        StartDate=Date(x.StartDate), IsActive=x.IsActive, Direction=(int)x.Direction, DailyLimitMinutes=x.DailyLimitMinutes, CreatedAtUtcMs=Ms(x.CreatedAtUtc), UpdatedAtUtcMs=Ms(x.UpdatedAtUtc), DeletedAtUtcMs=Ms(x.DeletedAtUtc)
     };
     public static Habit ToDomain(this HabitRecord x) => Habit.Rehydrate(Guid.Parse(x.Id), x.Title, x.Description,
-        (LifeArea)x.LifeArea, Date(x.StartDate), x.IsActive, Dt(x.CreatedAtUtcMs), Dt(x.UpdatedAtUtcMs), Dt(x.DeletedAtUtcMs));
+        (LifeArea)x.LifeArea, Date(x.StartDate), x.IsActive, (HabitDirection)x.Direction, x.DailyLimitMinutes, Dt(x.CreatedAtUtcMs), Dt(x.UpdatedAtUtcMs), Dt(x.DeletedAtUtcMs));
 
     public static HabitCompletionRecord ToRecord(this HabitCompletion x) => new()
     {
@@ -87,13 +87,13 @@ internal static class RecordMapper
         Id=x.Id.ToString("D"), RawText=x.RawText, Classification=x.Classification.HasValue?(int)x.Classification.Value:null,
         ClassificationConfidence=x.ClassificationConfidence.HasValue?(double)x.ClassificationConfidence.Value:null,
         ProcessingStatus=(int)x.ProcessingStatus, ProcessedAtUtcMs=Ms(x.ProcessedAtUtc), CreatedEntityId=x.CreatedEntityId?.ToString("D"),
-        CreatedEntityType=x.CreatedEntityType, AiProvider=x.AiProvider, FailureMessage=x.FailureMessage,
+        CreatedEntityType=x.CreatedEntityType, AiProvider=x.AiProvider, FailureMessage=x.FailureMessage, SuggestionJson=x.SuggestionJson,
         CreatedAtUtcMs=Ms(x.CreatedAtUtc), UpdatedAtUtcMs=Ms(x.UpdatedAtUtc), DeletedAtUtcMs=Ms(x.DeletedAtUtc)
     };
     public static BrainDumpEntry ToDomain(this BrainDumpRecord x) => BrainDumpEntry.Rehydrate(Guid.Parse(x.Id), x.RawText,
         x.Classification.HasValue?(BrainDumpClassification)x.Classification.Value:null, x.ClassificationConfidence.HasValue?(decimal)x.ClassificationConfidence.Value:null,
         (BrainDumpProcessingStatus)x.ProcessingStatus, Dt(x.ProcessedAtUtcMs), ParseGuid(x.CreatedEntityId), x.CreatedEntityType,
-        x.AiProvider, x.FailureMessage, Dt(x.CreatedAtUtcMs), Dt(x.UpdatedAtUtcMs), Dt(x.DeletedAtUtcMs));
+        x.AiProvider, x.FailureMessage, x.SuggestionJson, Dt(x.CreatedAtUtcMs), Dt(x.UpdatedAtUtcMs), Dt(x.DeletedAtUtcMs));
 
     public static NoteRecord ToRecord(this NoteItem x) => new() { Id=x.Id.ToString("D"), Title=x.Title, Content=x.Content,
         CreatedAtUtcMs=Ms(x.CreatedAtUtc), UpdatedAtUtcMs=Ms(x.UpdatedAtUtc), DeletedAtUtcMs=Ms(x.DeletedAtUtc) };
@@ -122,13 +122,25 @@ internal static class RecordMapper
         Date(x.WeekEndDate), x.CompletedTaskCount, x.MissedActivityCount, (decimal)x.HabitConsistency,
         x.GoalProgressSummary, x.Observations, x.Recommendations, (PlanGenerationSource)x.GenerationSource, x.ProviderName, Dt(x.GeneratedAtUtcMs), Dt(x.CreatedAtUtcMs), Dt(x.UpdatedAtUtcMs));
 
-    public static LifeBalanceRecord ToRecord(this LifeBalanceSnapshot x) => new() { Id=x.Id.ToString("D"), SnapshotDate=Date(x.SnapshotDate),
-        CareerScore=(double?)x.CareerScore, HealthScore=(double?)x.HealthScore, LearningScore=(double?)x.LearningScore,
-        PersonalDevelopmentScore=(double?)x.PersonalDevelopmentScore, OverallScore=(double?)x.OverallScore,
-        CreatedAtUtcMs=Ms(x.CreatedAtUtc), UpdatedAtUtcMs=Ms(x.UpdatedAtUtc) };
-    public static LifeBalanceSnapshot ToDomain(this LifeBalanceRecord x) => LifeBalanceSnapshot.Rehydrate(Guid.Parse(x.Id), Date(x.SnapshotDate),
-        (decimal?)x.CareerScore, (decimal?)x.HealthScore, (decimal?)x.LearningScore, (decimal?)x.PersonalDevelopmentScore,
-        (decimal?)x.OverallScore, Dt(x.CreatedAtUtcMs), Dt(x.UpdatedAtUtcMs));
+    public static LifeBalanceRecord ToRecord(this LifeBalanceSnapshot x) => new()
+    {
+        Id=x.Id.ToString("D"), SnapshotDate=Date(x.SnapshotDate),
+        BusinessScore=(double?)x.BusinessScore, FinancialScore=(double?)x.FinancialScore,
+        HealthScore=(double?)x.HealthScore, FamilyFriendsScore=(double?)x.FamilyFriendsScore,
+        LoveRomanceScore=(double?)x.LoveRomanceScore,
+        PersonalDevelopmentSpiritualityScore=(double?)x.PersonalDevelopmentSpiritualityScore,
+        RecreationEntertainmentScore=(double?)x.RecreationEntertainmentScore,
+        LivingEnvironmentScore=(double?)x.LivingEnvironmentScore,
+        OverallScore=(double?)x.OverallScore,
+        CreatedAtUtcMs=Ms(x.CreatedAtUtc), UpdatedAtUtcMs=Ms(x.UpdatedAtUtc)
+    };
+    public static LifeBalanceSnapshot ToDomain(this LifeBalanceRecord x) => LifeBalanceSnapshot.Rehydrate(
+        Guid.Parse(x.Id), Date(x.SnapshotDate),
+        (decimal?)x.BusinessScore, (decimal?)x.FinancialScore, (decimal?)x.HealthScore,
+        (decimal?)x.FamilyFriendsScore, (decimal?)x.LoveRomanceScore,
+        (decimal?)x.PersonalDevelopmentSpiritualityScore, (decimal?)x.RecreationEntertainmentScore,
+        (decimal?)x.LivingEnvironmentScore, (decimal?)x.OverallScore,
+        Dt(x.CreatedAtUtcMs), Dt(x.UpdatedAtUtcMs));
 
 
     public static MemoryNodeRecord ToRecord(this MemoryNode x) => new()
@@ -227,7 +239,7 @@ internal static class RecordMapper
     };
 
     public static LifeWheelAssessment ToDomain(this LifeWheelAssessmentRecord x) => LifeWheelAssessment.Rehydrate(
-        Guid.Parse(x.Id), Date(x.AssessmentDate), (LifeWheelDomain)x.Domain, x.Satisfaction,
+        Guid.Parse(x.Id), Date(x.AssessmentDate), (LifeArea)x.Domain, x.Satisfaction,
         x.Importance, x.Target, x.IsFocus, Dt(x.CreatedAtUtcMs), Dt(x.UpdatedAtUtcMs));
 
     public static PerformanceSnapshotRecord ToRecord(this PerformanceSnapshot x) => new()

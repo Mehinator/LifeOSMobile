@@ -28,6 +28,16 @@ public sealed class SettingsPage : ContentPage
             Switch.IsToggledProperty,
             nameof(SettingsViewModel.DiagnosticLoggingEnabled),
             BindingMode.TwoWay);
+        var growthHaptics = new Switch();
+        growthHaptics.SetBinding(
+            Switch.IsToggledProperty,
+            nameof(SettingsViewModel.GrowthHapticsEnabled),
+            BindingMode.TwoWay);
+        var growthSound = new Switch();
+        growthSound.SetBinding(
+            Switch.IsToggledProperty,
+            nameof(SettingsViewModel.GrowthSoundEnabled),
+            BindingMode.TwoWay);
 
         var useCapacityLimit = new Switch();
         useCapacityLimit.SetBinding(Switch.IsToggledProperty, nameof(SettingsViewModel.UseDailyCapacityLimit), BindingMode.TwoWay);
@@ -68,7 +78,7 @@ public sealed class SettingsPage : ContentPage
         var profileStatus = Ui.Secondary(string.Empty, 12);
         profileStatus.SetBinding(Label.TextProperty, nameof(SettingsViewModel.ProfileStatus));
 
-        var aiCenter = Ui.Outline(text["AiProviderCenter"]);
+        var aiCenter = Ui.Outline(text["PersonalAiConnection"]);
         aiCenter.Clicked += (_, _) => Navigate(AppRoutes.AiProviders);
         var lifeWheel = Ui.Outline(text["EditLifeWheel"]);
         lifeWheel.Clicked += (_, _) => Navigate(AppRoutes.LifeWheel);
@@ -140,6 +150,17 @@ public sealed class SettingsPage : ContentPage
                             Ui.SettingRow(text["AiConsent"], consent),
                             Ui.Secondary(text["PrivacyNote"]),
                             aiCenter
+                        }
+                    }),
+                    Ui.Card(new VerticalStackLayout
+                    {
+                        Spacing = 8,
+                        Children =
+                        {
+                            Ui.Label(text["GrowthFeedbackSettings"], 17, true),
+                            Ui.SettingRow(text["GrowthHaptics"], growthHaptics),
+                            Ui.SettingRow(text["GrowthSound"], growthSound),
+                            Ui.Secondary(text["GrowthFeedbackGentleNote"], 11)
                         }
                     }),
                     Ui.Card(new VerticalStackLayout

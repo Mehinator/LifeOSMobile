@@ -149,6 +149,7 @@ public sealed class PersonalAssistantContextBuilder(
             .ToArray();
 
         var memoryItems = (await memories.GetAllAsync(false, ct))
+            .Where(x => x.Kind is not (MemoryKind.LifeArea or MemoryKind.Task or MemoryKind.Goal or MemoryKind.Habit))
             .Where(x => x.IsUserConfirmed || x.FactStatus == FactStatus.ObservedPattern)
             .OrderByDescending(x => x.Importance)
             .ThenByDescending(x => x.UpdatedAtUtc)

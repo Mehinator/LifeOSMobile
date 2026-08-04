@@ -41,6 +41,8 @@ public sealed partial class BrainDumpViewModel(
             LifeOS.Domain.Enums.BrainDumpClassification.Task => text["ClassTask"],
             LifeOS.Domain.Enums.BrainDumpClassification.Goal => text["ClassGoal"],
             LifeOS.Domain.Enums.BrainDumpClassification.Habit => text["ClassHabit"],
+            LifeOS.Domain.Enums.BrainDumpClassification.Memory => text["ClassMemory"],
+            LifeOS.Domain.Enums.BrainDumpClassification.Concern => text["ClassConcern"],
             _ => text["ClassNote"]
         };
         var provider = string.IsNullOrWhiteSpace(result.Entry.AiProvider)
@@ -50,7 +52,7 @@ public sealed partial class BrainDumpViewModel(
         HasResult = true;
         _pendingMemoryText = capturedText;
         _pendingMemoryTitle = result.Title;
-        CanSaveAsMemory = result.Classification == LifeOS.Domain.Enums.BrainDumpClassification.Note;
+        CanSaveAsMemory = result.Classification is LifeOS.Domain.Enums.BrainDumpClassification.Note or LifeOS.Domain.Enums.BrainDumpClassification.Memory;
         MemorySaveStatus = string.Empty;
         InputText = string.Empty;
         context.MarkMeaningfulActivity();

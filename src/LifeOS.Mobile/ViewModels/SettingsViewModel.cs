@@ -37,6 +37,8 @@ public sealed partial class SettingsViewModel : BaseViewModel
         _useDailyCapacityLimit = settings.UseDailyCapacityLimit;
         _useDeviceTimeZone = settings.UseDeviceTimeZone;
         _diagnosticLoggingEnabled = diagnostics.IsEnabled;
+        _growthHapticsEnabled = settings.GrowthHapticsEnabled;
+        _growthSoundEnabled = settings.GrowthSoundEnabled;
 
         var zones = TimeZoneInfo.GetSystemTimeZones()
             .OrderBy(x => x.BaseUtcOffset)
@@ -62,6 +64,8 @@ public sealed partial class SettingsViewModel : BaseViewModel
     [ObservableProperty] private bool _useDeviceTimeZone;
     [ObservableProperty] private TimeZoneChoice? _selectedTimeZone;
     [ObservableProperty] private bool _diagnosticLoggingEnabled;
+    [ObservableProperty] private bool _growthHapticsEnabled;
+    [ObservableProperty] private bool _growthSoundEnabled;
     [ObservableProperty] private string _displayName = string.Empty;
     [ObservableProperty] private string _accountTypeLabel = string.Empty;
     [ObservableProperty] private string _profileStatus = string.Empty;
@@ -74,6 +78,8 @@ public sealed partial class SettingsViewModel : BaseViewModel
         _settings.UseDailyCapacityLimit = value;
     partial void OnUseDeviceTimeZoneChanged(bool value) => _settings.UseDeviceTimeZone = value;
     partial void OnDiagnosticLoggingEnabledChanged(bool value) => _diagnostics.IsEnabled = value;
+    partial void OnGrowthHapticsEnabledChanged(bool value) => _settings.GrowthHapticsEnabled = value;
+    partial void OnGrowthSoundEnabledChanged(bool value) => _settings.GrowthSoundEnabled = value;
     partial void OnSelectedTimeZoneChanged(TimeZoneChoice? value)
     {
         if (value is not null)

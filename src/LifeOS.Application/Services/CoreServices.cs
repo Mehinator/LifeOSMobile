@@ -102,18 +102,31 @@ public sealed class GoalService(IGoalRepository goals, ITaskRepository tasks, IC
 
 public sealed class HabitService(IHabitRepository habits, IClock clock)
 {
-    public async Task<Habit> CreateAsync(string title, LifeArea area, string? description, CancellationToken ct = default)
+    public async Task<Habit> CreateAsync(
+        string title,
+        LifeArea area,
+        string? description,
+        HabitDirection direction = HabitDirection.Build,
+        int? dailyLimitMinutes = null,
+        CancellationToken ct = default)
     {
-        var habit = new Habit(title, area, clock.LocalToday, clock.UtcNow, description);
+        var habit = new Habit(title, area, clock.LocalToday, clock.UtcNow, description, direction, dailyLimitMinutes);
         await habits.UpsertAsync(habit, ct);
         return habit;
     }
 
-    public async Task UpdateAsync(Guid id, string title, LifeArea area, bool isActive, string? description,
+    public async Task UpdateAsync(
+        Guid id,
+        string title,
+        LifeArea area,
+        bool isActive,
+        string? description,
+        HabitDirection direction,
+        int? dailyLimitMinutes,
         CancellationToken ct = default)
     {
         var habit = await habits.GetByIdAsync(id, ct) ?? throw new KeyNotFoundException("Habit not found.");
-        habit.Edit(title, description, area, isActive, clock.UtcNow);
+        habit.Edit(title, description, area, isActive, direction, dailyLimitMinutes, clock.UtcNow);
         await habits.UpsertAsync(habit, ct);
     }
 

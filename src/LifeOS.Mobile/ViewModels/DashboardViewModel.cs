@@ -7,202 +7,436 @@ using LifeOS.Application.Services;
 using LifeOS.Domain.Entities;
 using LifeOS.Domain.Enums;
 using LifeOS.Mobile.Services;
+using Microsoft.Maui.ApplicationModel;
 
 namespace LifeOS.Mobile.ViewModels;
 
+public sealed record TodayTaskItem(
+    Guid Id,
+    string Title,
+    string Meta,
+    TaskPriority Priority,
+    bool IsAiSuggested);
+
+public sealed record ReturnReviewItem(
+    Guid Id,
+    string Title,
+    string Meta);
+
 public sealed partial class DashboardViewModel(
-    DailyPlannerService planner,
-    IDailyPlanRepository plans,
     TaskService tasks,
-    HabitService habits,
-    GoalService goals,
-    PerformanceScoreService performance,
-    LifeWheelService wheel,
-    DailyLifecycleService lifecycle,
+    BrainDumpService brainDump,
+    DailyPlannerService planner,
+    ISpeechToTextService speech,
+    TodayPriorityStore priorityStore,
+    GrowthFeedbackService growth,
     IClock clock,
     LocalizationService text,
     IAiRuntimeStatus aiStatus,
     IAiProviderStore providerStore,
     LifeContextService lifeContext,
-    IPlanningSettings planningSettings) : BaseViewModel
+    FreeAiQuotaService freeAiQuota,
+    PuterAiBridgeService freeAiBridge,
+    PersonalAssistantContextBuilder assistantContext,
+    DeviceAiClient aiClient) : BaseViewModel
 {
-    public ObservableCollection<DailyPlanItem> PlanItems { get; } = new();
-    public ObservableCollection<HabitDayStatus> TodayHabits { get; } = new();
-    public ObservableCollection<GoalWithProgress> ActiveGoals { get; } = new();
+    private bool _returnFlowHandled;
+    private IReadOnlyList<TaskItem> _openTasks = Array.Empty<TaskItem>();
 
-    [ObservableProperty] private string _planSummary = string.Empty;
-    [ObservableProperty] private string _planSource = string.Empty;
-    [ObservableProperty] private string _balanceScore = "--";
-    [ObservableProperty] private string _balanceMessage = string.Empty;
-    [ObservableProperty] private string _performanceScore = "--";
-    [ObservableProperty] private string _performanceMessage = string.Empty;
-    [ObservableProperty] private string _wheelLevel = "--";
-    [ObservableProperty] private string _wheelAttention = "--";
+    public ObservableCollection<TodayTaskItem> ImportantTasks { get; } = new();
+    public ObservableCollection<ReturnReviewItem> ReturnItems { get; } = new();
+
     [ObservableProperty] private string _welcomeMessage = string.Empty;
+    [ObservableProperty] private string _todayDate = string.Empty;
     [ObservableProperty] private string _aiStatusText = string.Empty;
-    [ObservableProperty] private string _capacityText = string.Empty;
-    [ObservableProperty] private string _morningFocus = string.Empty;
-    [ObservableProperty] private int _selectedEnergyIndex = 1;
-    [ObservableProperty] private string _eveningReflection = string.Empty;
-    [ObservableProperty] private string _morningStatus = string.Empty;
-    [ObservableProperty] private string _eveningStatus = string.Empty;
-    [ObservableProperty] private bool _showMorningCheckIn;
-    [ObservableProperty] private bool _showEveningCheckIn;
-    [ObservableProperty] private bool _isAiConnected;
-    [ObservableProperty] private bool _hasPlan;
-    [ObservableProperty] private bool _hasHabits;
-    [ObservableProperty] private bool _hasGoals;
-    [ObservableProperty] private bool _isEmpty;
-    [ObservableProperty] private bool _canGeneratePlan;
+    [ObservableProperty] private string _quickCaptureText = string.Empty;
+    [ObservableProperty] private string _captureStatus = string.Empty;
+    [ObservableProperty] private string _voiceStatus = string.Empty;
+    [ObservableProperty] private bool _canUseVoice;
+    [ObservableProperty] private bool _hasImportantTasks;
+    [ObservableProperty] private bool _showWelcomeBack;
+    [ObservableProperty] private QuickCaptureSuggestion? _pendingSuggestion;
+    [ObservableProperty] private bool _hasPendingSuggestion;
+    [ObservableProperty] private string _suggestionTypeText = string.Empty;
+    [ObservableProperty] private string _suggestionStatus = string.Empty;
+    [ObservableProperty] private double _treeProgress = .08;
+    [ObservableProperty] private string _treeStatus = string.Empty;
+    [ObservableProperty] private int _treePulseToken;
+    [ObservableProperty] private string _priorityStatus = string.Empty;
+    [ObservableProperty] private bool _showFreeAiActivation;
+    [ObservableProperty] private string _todaySummary = string.Empty;
+    [ObservableProperty] private bool _hasTodaySummary;
 
     [RelayCommand]
-    public Task LoadAsync() => RunAsync(async () =>
+    public Task LoadAsync() => RunAsync(LoadCoreAsync);
+
+    [RelayCommand]
+    private Task BuildTodaySummaryAsync() => RunAsync(async () =>
     {
-        var openTasks = await tasks.GetAllAsync(false);
-        var todayHabits = await habits.GetTodayAsync();
-        var activeGoals = (await goals.GetAllWithProgressAsync())
-            .Where(x => x.Goal.Status != GoalStatus.Completed)
-            .Take(3)
-            .ToArray();
-
-        Replace(TodayHabits, todayHabits);
-        Replace(ActiveGoals, activeGoals);
-
-        HasHabits = TodayHabits.Count > 0;
-        HasGoals = ActiveGoals.Count > 0;
-        CanGeneratePlan = openTasks.Count > 0 || TodayHabits.Count > 0 || ActiveGoals.Count > 0;
-        IsEmpty = openTasks.Count == 0 && TodayHabits.Count == 0 && ActiveGoals.Count == 0;
-        WelcomeMessage = lifeContext.BuildWelcomeMessage(text.IsPersian);
-        CapacityText = planningSettings.UseDailyCapacityLimit
-            ? (text.IsPersian
-                ? $"سقف اختیاری برنامه امروز: {planningSettings.DailyAvailableMinutes} دقیقه"
-                : $"Optional daily plan cap: {planningSettings.DailyAvailableMinutes} minutes")
-            : (text.IsPersian
-                ? "برای برنامه امروز سقف زمانی ثابتی فعال نیست."
-                : "No fixed time cap is enabled for today's plan.");
-
-        var contextSnapshot = lifeContext.GetSnapshot();
-        var checkIn = await lifecycle.GetTodayAsync();
-        MorningFocus = checkIn.MorningFocus;
-        SelectedEnergyIndex = (int)checkIn.MorningEnergy;
-        EveningReflection = checkIn.EveningReflection;
-        MorningStatus = checkIn.HasMorningCheckIn ? text["MorningSaved"] : string.Empty;
-        EveningStatus = checkIn.HasEveningCheckIn ? text["EveningSaved"] : string.Empty;
-        ShowMorningCheckIn = contextSnapshot.LocalNow.Hour < 18 || checkIn.HasMorningCheckIn;
-        ShowEveningCheckIn = contextSnapshot.LocalNow.Hour >= 17 || checkIn.HasEveningCheckIn;
-
-        var provider = await providerStore.LoadAsync();
-        var runtime = aiStatus.Current;
-        IsAiConnected = runtime.IsAiConnected;
-        AiStatusText = runtime.IsAiConnected
-            ? $"{text["AiConnected"]}: {runtime.ProviderName} / {runtime.Model}"
-            : provider.Kind == AiProviderKind.Local || !provider.IsConfigured
-                ? text["LocalFallback"]
-                : $"{provider.DisplayName} configured • {text["LocalFallback"]} until tested";
-
-        var saved = await plans.GetByDateAsync(clock.LocalToday, CancellationToken.None);
-        if (saved is null)
-        {
-            PlanItems.Clear();
-            HasPlan = false;
-            PlanSummary = text["PlanNotGenerated"];
-            PlanSource = string.Empty;
-        }
-        else
-        {
-            ApplyPlan(saved.Value.Plan, saved.Value.Items);
-        }
-
-        var performanceSnapshot = await performance.CalculateAsync();
-        if (performanceSnapshot.Confidence == ScoreConfidence.Insufficient)
-        {
-            PerformanceScore = "--";
-            PerformanceMessage = text["PerformanceBaselineBuilding"];
-        }
-        else
-        {
-            PerformanceScore = performanceSnapshot.OverallScore.ToString("0.#");
-            PerformanceMessage = text["PerformanceScoreReady"];
-        }
-
-        var wheelSummary = await wheel.GetLatestAsync();
-        if (wheelSummary.Assessments.Count == 0)
-        {
-            BalanceScore = "--";
-            WheelLevel = "--";
-            WheelAttention = text["NoAssessmentYet"];
-            BalanceMessage = text["LifeWheelFirstAssessmentHint"];
-        }
-        else
-        {
-            BalanceScore = wheelSummary.BalanceScore.ToString("0.#");
-            WheelLevel = wheelSummary.OverallLevel.ToString("0.#");
-            WheelAttention = wheelSummary.AttentionDomain.HasValue
-                ? DomainTitle(wheelSummary.AttentionDomain.Value)
-                : "--";
-            BalanceMessage = string.Empty;
-        }
+        var context = await assistantContext.BuildAsync();
+        TodaySummary = await aiClient.SummarizeTodayAsync(context, text.Language);
+        HasTodaySummary = !string.IsNullOrWhiteSpace(TodaySummary);
     });
 
     [RelayCommand]
-    private Task SaveMorningAsync() => RunAsync(async () =>
+    private Task CaptureAsync() => RunAsync(async () =>
     {
-        await lifecycle.SaveMorningAsync(
-            MorningFocus,
-            (DailyEnergyLevel)Math.Clamp(SelectedEnergyIndex, 0, 2));
-        MorningStatus = text["MorningSaved"];
+        var value = QuickCaptureText?.Trim();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new InvalidOperationException(text["QuickCaptureRequired"]);
+        }
+
+        var entry = await brainDump.CaptureAsync(value);
+        QuickCaptureText = string.Empty;
+        CaptureStatus = text["QuickCaptureSaved"];
+        SuggestionStatus = string.Empty;
         lifeContext.MarkMeaningfulActivity();
+
+        _ = AnalyzeCaptureSafelyAsync(entry.Id);
     });
 
     [RelayCommand]
-    private Task SaveEveningAsync() => RunAsync(async () =>
+    private Task StartVoiceAsync() => RunAsync(async () =>
     {
-        await lifecycle.SaveEveningAsync(EveningReflection);
-        EveningStatus = text["EveningSaved"];
-        lifeContext.MarkMeaningfulActivity();
-    });
-
-    [RelayCommand]
-    public Task GeneratePlanAsync() => RunAsync(async () =>
-    {
-        if (!CanGeneratePlan)
+        if (!speech.IsSupported)
         {
-            PlanSummary = text["AddDataBeforePlan"];
-            PlanItems.Clear();
-            HasPlan = false;
+            VoiceStatus = text["VoiceUnavailable"];
             return;
         }
 
-        var generated = await planner.GenerateAsync(text.Language);
-        ApplyPlan(generated.Plan, generated.Items);
-        lifeContext.MarkMeaningfulActivity();
-        var runtime = aiStatus.Current;
-        IsAiConnected = runtime.IsAiConnected;
-        AiStatusText = runtime.IsAiConnected
-            ? $"{text["AiConnected"]}: {runtime.ProviderName} / {runtime.Model}"
-            : text["LocalFallback"];
+        VoiceStatus = text["VoiceListening"];
+        var recognized = await speech.ListenAsync(text.Language);
+        if (string.IsNullOrWhiteSpace(recognized))
+        {
+            VoiceStatus = text["VoiceNothingRecognized"];
+            return;
+        }
+
+        QuickCaptureText = recognized.Trim();
+        VoiceStatus = text["VoiceReadyToSave"];
     });
 
-    private void ApplyPlan(DailyPlan plan, IReadOnlyList<DailyPlanItem> items)
+    [RelayCommand]
+    private Task AcceptSuggestionAsync() => RunAsync(async () =>
     {
-        PlanSummary = plan.Summary;
-        PlanSource = plan.GenerationSource == PlanGenerationSource.ArtificialIntelligence
-            ? text["GeneratedBy"] + ": " + (string.IsNullOrWhiteSpace(plan.ProviderName) ? "AI" : plan.ProviderName)
-            : text["GeneratedLocally"];
-        Replace(PlanItems, items);
-        HasPlan = items.Count > 0;
+        if (PendingSuggestion is null)
+        {
+            return;
+        }
+
+        await brainDump.AcceptSuggestionAsync(PendingSuggestion.EntryId);
+        SuggestionStatus = text["SuggestionAccepted"];
+        PendingSuggestion = null;
+        await LoadTasksAsync();
+    });
+
+    [RelayCommand]
+    public Task AcceptSuggestionAsAsync(BrainDumpClassification classification) => RunAsync(async () =>
+    {
+        if (PendingSuggestion is null)
+        {
+            return;
+        }
+
+        await brainDump.AcceptSuggestionAsync(PendingSuggestion.EntryId, classification);
+        SuggestionStatus = text["SuggestionChangedAndAccepted"];
+        PendingSuggestion = null;
+        await LoadTasksAsync();
+    });
+
+    [RelayCommand]
+    private Task IgnoreSuggestionAsync() => RunAsync(async () =>
+    {
+        if (PendingSuggestion is null)
+        {
+            return;
+        }
+
+        await brainDump.IgnoreSuggestionAsync(PendingSuggestion.EntryId);
+        SuggestionStatus = text["SuggestionIgnored"];
+        PendingSuggestion = null;
+    });
+
+    [RelayCommand]
+    private Task CompleteImportantTaskAsync(TodayTaskItem? item) => RunAsync(async () =>
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        await tasks.SetStatusAsync(item.Id, WorkItemStatus.Completed);
+        priorityStore.Remove(item.Id);
+        lifeContext.MarkMeaningfulActivity();
+        if (growth.RecordImportantTask(item.Id))
+        {
+            TreePulseToken++;
+            await growth.PlayAsync();
+        }
+
+        await LoadTasksAsync();
+        UpdateTree();
+    });
+
+    [RelayCommand]
+    private Task SuggestPrioritiesAsync() => RunAsync(async () =>
+    {
+        var generated = await planner.GenerateAsync(text.Language);
+        var taskIds = _openTasks.Select(x => x.Id).ToHashSet();
+        var suggested = generated.Items
+            .OrderBy(x => x.Rank)
+            .Select(x => x.SourceEntityId)
+            .Where(taskIds.Contains)
+            .Distinct()
+            .Take(3)
+            .ToArray();
+
+        if (suggested.Length == 0)
+        {
+            suggested = SelectDefaultTasks(_openTasks).Select(x => x.Id).Take(3).ToArray();
+        }
+
+        priorityStore.Set(suggested);
+        PriorityStatus = generated.Plan.GenerationSource == PlanGenerationSource.ArtificialIntelligence
+            ? text["PrioritiesSuggestedByAi"]
+            : text["PrioritiesSuggestedLocally"];
+        await LoadTasksAsync(aiSuggestedIds: suggested.ToHashSet());
+    });
+
+    [RelayCommand]
+    private Task ReturnToTodayAsync(ReturnReviewItem? item) => RunAsync(async () =>
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        priorityStore.Add(item.Id);
+        RemoveReturnItem(item.Id);
+        await LoadTasksAsync();
+    });
+
+    [RelayCommand]
+    private Task ReturnForLaterAsync(ReturnReviewItem? item) => RunAsync(() =>
+    {
+        if (item is not null)
+        {
+            RemoveReturnItem(item.Id);
+        }
+        return Task.CompletedTask;
+    });
+
+    [RelayCommand]
+    private Task ReturnNoLongerNeededAsync(ReturnReviewItem? item) => RunAsync(async () =>
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        await tasks.DeleteAsync(item.Id);
+        priorityStore.Remove(item.Id);
+        RemoveReturnItem(item.Id);
+        await LoadTasksAsync();
+    });
+
+    [RelayCommand]
+    private void FinishReturnFlow()
+    {
+        _returnFlowHandled = true;
+        ShowWelcomeBack = false;
+        ReturnItems.Clear();
     }
 
-    private string DomainTitle(LifeWheelDomain domain) => domain switch
+    private async Task LoadCoreAsync()
     {
-        LifeWheelDomain.HealthEnergy => text["WheelHealthEnergy"],
-        LifeWheelDomain.MentalWellbeing => text["WheelMentalWellbeing"],
-        LifeWheelDomain.Relationships => text["WheelRelationships"],
-        LifeWheelDomain.Career => text["WheelCareer"],
-        LifeWheelDomain.Finance => text["WheelFinance"],
-        LifeWheelDomain.LearningGrowth => text["WheelLearningGrowth"],
-        LifeWheelDomain.Recreation => text["WheelRecreation"],
-        _ => text["WheelMeaningContribution"]
+        var context = lifeContext.GetSnapshot();
+        TodayDate = context.LocalNow.ToString(text.IsPersian ? "yyyy/MM/dd" : "ddd, MMM d");
+        WelcomeMessage = context.DaysSinceLastVisit >= 3
+            ? text["WelcomeBackGentleTitle"]
+            : lifeContext.BuildWelcomeMessage(text.IsPersian);
+        CanUseVoice = speech.IsSupported;
+
+        var provider = await providerStore.LoadAsync();
+        var runtime = aiStatus.Current;
+        AiStatusText = provider.Kind == AiProviderKind.ZistaraFree
+            ? string.Format(text["FreeAiTodayStatus"], freeAiQuota.Remaining(FreeAiOperation.QuickCapture))
+            : runtime.IsAiConnected
+                ? $"{runtime.ProviderName} / {runtime.Model}"
+                : text["LocalFallback"];
+        ShowFreeAiActivation = provider.Kind == AiProviderKind.ZistaraFree &&
+            !freeAiBridge.Current.IsAuthenticated;
+
+        await LoadTasksAsync();
+        UpdateReturnFlow(context.DaysSinceLastVisit);
+        UpdateTree();
+
+        var pending = await brainDump.GetPendingSuggestionsAsync(1);
+        PendingSuggestion = pending.FirstOrDefault();
+    }
+
+    private async Task LoadTasksAsync(HashSet<Guid>? aiSuggestedIds = null)
+    {
+        _openTasks = (await tasks.GetAllAsync(false))
+            .Where(x => x.Status != WorkItemStatus.Completed)
+            .ToArray();
+
+        var selectedIds = priorityStore.Get();
+        var byId = _openTasks.ToDictionary(x => x.Id);
+        var selected = selectedIds
+            .Where(byId.ContainsKey)
+            .Select(x => byId[x])
+            .ToList();
+
+        foreach (var candidate in SelectDefaultTasks(_openTasks))
+        {
+            if (selected.Count >= 3)
+            {
+                break;
+            }
+            if (selected.All(x => x.Id != candidate.Id))
+            {
+                selected.Add(candidate);
+            }
+        }
+
+        priorityStore.Set(selected.Select(x => x.Id));
+        Replace(
+            ImportantTasks,
+            selected.Take(3).Select(x => new TodayTaskItem(
+                x.Id,
+                x.Title,
+                BuildTaskMeta(x),
+                x.Priority,
+                aiSuggestedIds?.Contains(x.Id) == true)));
+        HasImportantTasks = ImportantTasks.Count > 0;
+    }
+
+    private IEnumerable<TaskItem> SelectDefaultTasks(IEnumerable<TaskItem> values) =>
+        values
+            .OrderByDescending(IsDueTodayOrEarlier)
+            .ThenByDescending(x => x.Priority)
+            .ThenBy(x => x.DueDateUtc ?? DateTimeOffset.MaxValue)
+            .ThenBy(x => x.SortOrder)
+            .ThenBy(x => x.CreatedAtUtc);
+
+    private bool IsDueTodayOrEarlier(TaskItem item)
+    {
+        if (!item.DueDateUtc.HasValue)
+        {
+            return false;
+        }
+
+        var due = DateOnly.FromDateTime(clock.ToLocal(item.DueDateUtc.Value).DateTime);
+        return due <= clock.LocalToday;
+    }
+
+    private string BuildTaskMeta(TaskItem item)
+    {
+        var parts = new List<string> { PriorityTitle(item.Priority) };
+        if (item.DueDateUtc.HasValue)
+        {
+            var due = DateOnly.FromDateTime(clock.ToLocal(item.DueDateUtc.Value).DateTime);
+            parts.Add(due < clock.LocalToday
+                ? text["CarriedFromBefore"]
+                : due == clock.LocalToday
+                    ? text["DueToday"]
+                    : due.ToString("yyyy/MM/dd"));
+        }
+        return string.Join(" • ", parts);
+    }
+
+    private void UpdateReturnFlow(int daysSinceLastVisit)
+    {
+        if (_returnFlowHandled || daysSinceLastVisit < 3 || _openTasks.Count == 0)
+        {
+            ShowWelcomeBack = false;
+            ReturnItems.Clear();
+            return;
+        }
+
+        Replace(
+            ReturnItems,
+            SelectDefaultTasks(_openTasks)
+                .Take(5)
+                .Select(x => new ReturnReviewItem(x.Id, x.Title, BuildTaskMeta(x))));
+        ShowWelcomeBack = ReturnItems.Count > 0;
+    }
+
+    private void RemoveReturnItem(Guid id)
+    {
+        var item = ReturnItems.FirstOrDefault(x => x.Id == id);
+        if (item is not null)
+        {
+            ReturnItems.Remove(item);
+        }
+        if (ReturnItems.Count == 0)
+        {
+            FinishReturnFlow();
+        }
+    }
+
+    private async Task AnalyzeCaptureSafelyAsync(Guid entryId)
+    {
+        try
+        {
+            var suggestion = await brainDump.AnalyzeAsync(entryId, text.Language);
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                if (suggestion is null)
+                {
+                    CaptureStatus = text["QuickCaptureSavedAiUnavailable"];
+                    return;
+                }
+
+                PendingSuggestion = suggestion;
+                CaptureStatus = text["QuickCaptureSavedWithSuggestion"];
+            });
+        }
+        catch (Exception ex)
+        {
+            AppDiagnostics.Write(
+                DiagnosticLevel.Warning,
+                "QuickCapture",
+                "BackgroundAnalysisFailed",
+                ex.Message,
+                exception: ex);
+            await MainThread.InvokeOnMainThreadAsync(() =>
+                CaptureStatus = text["QuickCaptureSavedAiUnavailable"]);
+        }
+    }
+
+    private void UpdateTree()
+    {
+        TreeProgress = growth.Progress;
+        TreeStatus = growth.Points == 0
+            ? text["TreeFirstStep"]
+            : string.Format(text["TreeGrowthFormat"], growth.Points);
+    }
+
+    partial void OnPendingSuggestionChanged(QuickCaptureSuggestion? value)
+    {
+        HasPendingSuggestion = value is not null;
+        SuggestionTypeText = value is null ? string.Empty : ClassificationTitle(value.Classification);
+    }
+
+    private string ClassificationTitle(BrainDumpClassification value) => value switch
+    {
+        BrainDumpClassification.Task => text["ClassTask"],
+        BrainDumpClassification.Goal => text["ClassGoal"],
+        BrainDumpClassification.Habit => text["ClassHabit"],
+        BrainDumpClassification.Memory => text["ClassMemory"],
+        BrainDumpClassification.Concern => text["ClassConcern"],
+        _ => text["ClassNote"]
+    };
+
+    private string PriorityTitle(TaskPriority value) => value switch
+    {
+        TaskPriority.Critical => text["PriorityCritical"],
+        TaskPriority.High => text["PriorityHigh"],
+        TaskPriority.Low => text["PriorityLow"],
+        _ => text["PriorityMedium"]
     };
 
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> source)

@@ -4,7 +4,7 @@ namespace LifeOS.Mobile.Infrastructure.Persistence;
 
 public sealed class LifeOsDatabase : IDisposable
 {
-    private const int CurrentSchemaVersion = 7;
+    private const int CurrentSchemaVersion = 9;
     private readonly SQLiteAsyncConnection _connection;
     private readonly string _databasePath;
     private readonly SemaphoreSlim _initializationLock = new(1, 1);
@@ -86,8 +86,11 @@ public sealed class LifeOsDatabase : IDisposable
 
     private async Task MigrateExistingDatabaseAsync()
     {
+        var previousVersion = await _connection.ExecuteScalarAsync<int>(
+            "SELECT COALESCE(MAX(Version), 0) FROM SchemaVersions;");
+
         // sqlite-net does not add columns when CreateTableAsync is called for an existing table.
-        // These idempotent migrations preserve data created by LifeOS 0.2.x.
+        // These idempotent migrations preserve data created by earlier Zistara versions.
         await AddColumnIfMissingAsync("Tasks", "EstimatedMinutes", "INTEGER NOT NULL DEFAULT 30");
         await AddColumnIfMissingAsync("Tasks", "MinimumSessionMinutes", "INTEGER NOT NULL DEFAULT 10");
         await AddColumnIfMissingAsync("Tasks", "CanBeSplit", "INTEGER NOT NULL DEFAULT 1");
@@ -96,6 +99,21 @@ public sealed class LifeOsDatabase : IDisposable
         await AddColumnIfMissingAsync("DailyPlans", "ProviderName", "TEXT NOT NULL DEFAULT ''");
         await AddColumnIfMissingAsync("DailyPlanItems", "PlannedMinutes", "INTEGER NOT NULL DEFAULT 0");
         await AddColumnIfMissingAsync("WeeklyReviews", "ProviderName", "TEXT NOT NULL DEFAULT ''");
+        await AddColumnIfMissingAsync("Habits", "Direction", "INTEGER NOT NULL DEFAULT 0");
+        await AddColumnIfMissingAsync("Habits", "DailyLimitMinutes", "INTEGER NULL");
+        await AddColumnIfMissingAsync("LifeBalanceSnapshots", "BusinessScore", "REAL NULL");
+        await AddColumnIfMissingAsync("LifeBalanceSnapshots", "FinancialScore", "REAL NULL");
+        await AddColumnIfMissingAsync("LifeBalanceSnapshots", "FamilyFriendsScore", "REAL NULL");
+        await AddColumnIfMissingAsync("LifeBalanceSnapshots", "LoveRomanceScore", "REAL NULL");
+        await AddColumnIfMissingAsync("LifeBalanceSnapshots", "PersonalDevelopmentSpiritualityScore", "REAL NULL");
+        await AddColumnIfMissingAsync("LifeBalanceSnapshots", "RecreationEntertainmentScore", "REAL NULL");
+        await AddColumnIfMissingAsync("LifeBalanceSnapshots", "LivingEnvironmentScore", "REAL NULL");
+        await AddColumnIfMissingAsync("BrainDumpEntries", "SuggestionJson", "TEXT NULL");
+
+        if (previousVersion < 8)
+        {
+            await MigrateCanonicalLifeAreasAsync();
+        }
 
         await _connection.ExecuteAsync(
             "INSERT OR IGNORE INTO HabitActivities " +
@@ -107,6 +125,73 @@ public sealed class LifeOsDatabase : IDisposable
             "UPDATE DailyPlanItems " +
             "SET PlannedMinutes = CASE WHEN ItemType = 2 THEN 10 ELSE 30 END " +
             "WHERE PlannedMinutes <= 0;");
+    }
+
+    private async Task MigrateCanonicalLifeAreasAsync()
+    {
+        // Task/goal/habit values in 0.3.x were Career=0, Health=1, Learning=2,
+        // PersonalDevelopment=3. Map them once to the canonical eight-area model.
+        foreach (var table in new[] { "Tasks", "Goals", "Habits" })
+        {
+            var sql =
+                $"UPDATE [{table}] " +
+                "SET LifeArea = CASE LifeArea " +
+                "WHEN 0 THEN 0 " +
+                "WHEN 1 THEN 2 " +
+                "WHEN 2 THEN 5 " +
+                "WHEN 3 THEN 5 " +
+                "ELSE LifeArea END " +
+                "WHERE LifeArea BETWEEN 0 AND 3;";
+            await _connection.ExecuteAsync(sql);
+        }
+
+        // Life Wheel 0.3.x used a separate taxonomy. Move values through a
+        // temporary offset to avoid unique-index collisions, merge the three
+        // growth/meaning dimensions, and then restore the canonical values.
+        await _connection.ExecuteAsync("DROP INDEX IF EXISTS UX_LifeWheel_DateDomain;");
+        await _connection.ExecuteAsync(
+            "UPDATE LifeWheelAssessments SET Domain = Domain + 100 WHERE Domain BETWEEN 0 AND 7;");
+        var mergeLegacyWheel =
+            "UPDATE LifeWheelAssessments AS target " +
+            "SET Satisfaction = CAST(ROUND((" +
+            "SELECT AVG(source.Satisfaction) FROM LifeWheelAssessments AS source " +
+            "WHERE source.AssessmentDate = target.AssessmentDate AND source.Domain IN (101, 105, 107)" +
+            ")) AS INTEGER), " +
+            "Importance = CAST(ROUND((" +
+            "SELECT AVG(source.Importance) FROM LifeWheelAssessments AS source " +
+            "WHERE source.AssessmentDate = target.AssessmentDate AND source.Domain IN (101, 105, 107)" +
+            ")) AS INTEGER), " +
+            "Target = CAST(ROUND((" +
+            "SELECT AVG(source.Target) FROM LifeWheelAssessments AS source " +
+            "WHERE source.AssessmentDate = target.AssessmentDate AND source.Domain IN (101, 105, 107)" +
+            ")) AS INTEGER), " +
+            "IsFocus = (SELECT MAX(source.IsFocus) FROM LifeWheelAssessments AS source " +
+            "WHERE source.AssessmentDate = target.AssessmentDate AND source.Domain IN (101, 105, 107)) " +
+            "WHERE target.Domain = 105;";
+        await _connection.ExecuteAsync(mergeLegacyWheel);
+        await _connection.ExecuteAsync(
+            "DELETE FROM LifeWheelAssessments WHERE Domain IN (101, 107);");
+
+        var mapLegacyWheel =
+            "UPDATE LifeWheelAssessments SET Domain = CASE Domain " +
+            "WHEN 100 THEN 2 " +
+            "WHEN 102 THEN 3 " +
+            "WHEN 103 THEN 0 " +
+            "WHEN 104 THEN 1 " +
+            "WHEN 105 THEN 5 " +
+            "WHEN 106 THEN 6 " +
+            "ELSE Domain END WHERE Domain BETWEEN 100 AND 107;";
+        await _connection.ExecuteAsync(mapLegacyWheel);
+
+        var migrateBalance =
+            "UPDATE LifeBalanceSnapshots " +
+            "SET BusinessScore = COALESCE(BusinessScore, CareerScore), " +
+            "PersonalDevelopmentSpiritualityScore = COALESCE(" +
+            "PersonalDevelopmentSpiritualityScore, " +
+            "CASE WHEN LearningScore IS NOT NULL AND PersonalDevelopmentScore IS NOT NULL " +
+            "THEN (LearningScore + PersonalDevelopmentScore) / 2.0 " +
+            "ELSE COALESCE(LearningScore, PersonalDevelopmentScore) END);";
+        await _connection.ExecuteAsync(migrateBalance);
     }
 
     private async Task AddColumnIfMissingAsync(string tableName, string columnName, string definition)

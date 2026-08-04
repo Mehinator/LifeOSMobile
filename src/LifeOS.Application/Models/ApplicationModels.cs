@@ -16,4 +16,19 @@ public sealed record HabitDayStatus(
     public bool IsUnknownToday => TodayResolution == ActivityResolution.Unknown;
 }
 public sealed record BrainDumpProcessResult(BrainDumpEntry Entry, Guid CreatedEntityId, BrainDumpClassification Classification, string Title);
+public sealed record QuickCaptureSuggestion(
+    Guid EntryId,
+    string OriginalText,
+    BrainDumpClassification Classification,
+    string Title,
+    string? Description,
+    TaskPriority Priority,
+    LifeArea? LifeArea,
+    decimal Confidence,
+    string Provider);
+public sealed record QuickCaptureAcceptResult(
+    BrainDumpEntry Entry,
+    Guid CreatedEntityId,
+    BrainDumpClassification Classification,
+    string Title);
 public sealed record AreaScore(LifeArea Area, decimal? Score);

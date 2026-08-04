@@ -1,0 +1,866 @@
+using LifeOS.Domain.Entities;
+using LifeOS.Domain.Enums;
+using Microsoft.Maui.Devices;
+using Microsoft.Maui.Graphics;
+
+namespace LifeOS.Mobile.Pages;
+
+internal sealed class MemoryGraphNodeSelectedEventArgs(Guid nodeId) : EventArgs
+{
+    public Guid NodeId { get; } = nodeId;
+}
+
+internal sealed class MemoryGraphCanvas : ContentView
+{
+    private const int LongPressDelayMilliseconds = 650;
+    private const float LongPressMoveTolerance = 14f;
+
+    private readonly GraphicsView _graphicsView;
+    private readonly MemoryGraphDrawable _drawable = new();
+    private float _scale = 1f;
+    private float _pinchStartScale = 1f;
+    private PointF _offset = new(0, 0);
+    private PointF _panStart;
+    private PointF _pointerDownPoint;
+    private CancellationTokenSource? _longPressCancellation;
+    private bool _longPressTriggered;
+
+    public MemoryGraphCanvas()
+    {
+        _graphicsView = new GraphicsView
+        {
+            Drawable = _drawable,
+            MinimumHeightRequest = DeviceInfo.Idiom == DeviceIdiom.Phone ? 360 : 560,
+            HorizontalOptions = LayoutOptions.Fill,
+            VerticalOptions = LayoutOptions.Fill
+        };
+        Content = _graphicsView;
+
+        var pinch = new PinchGestureRecognizer();
+        pinch.PinchUpdated += OnPinchUpdated;
+        _graphicsView.GestureRecognizers.Add(pinch);
+
+        var pan = new PanGestureRecognizer();
+        pan.PanUpdated += OnPanUpdated;
+        _graphicsView.GestureRecognizers.Add(pan);
+
+        var singleTap = new TapGestureRecognizer { NumberOfTapsRequired = 1 };
+        singleTap.Tapped += OnTapped;
+        _graphicsView.GestureRecognizers.Add(singleTap);
+
+        var doubleTap = new TapGestureRecognizer { NumberOfTapsRequired = 2 };
+        doubleTap.Tapped += OnDoubleTapped;
+        _graphicsView.GestureRecognizers.Add(doubleTap);
+
+        var pointer = new PointerGestureRecognizer();
+        pointer.PointerPressed += OnPointerPressed;
+        pointer.PointerMoved += OnPointerMoved;
+        pointer.PointerReleased += OnPointerReleased;
+        pointer.PointerExited += OnPointerReleased;
+        _graphicsView.GestureRecognizers.Add(pointer);
+    }
+
+    public event EventHandler<MemoryGraphNodeSelectedEventArgs>? NodeSelected;
+
+    public void SetData(
+        IReadOnlyList<MemoryNode> nodes,
+        IReadOnlyList<MemoryEdge> edges,
+        IReadOnlyList<Guid> orderedAreaNodeIds)
+    {
+        _drawable.SetData(nodes, edges, orderedAreaNodeIds);
+        _graphicsView.Invalidate();
+    }
+
+    public void SelectNode(Guid? nodeId)
+    {
+        _drawable.SetSelected(nodeId);
+        _graphicsView.Invalidate();
+    }
+
+    public void ZoomIn() => ZoomBy(1.18f);
+    public void ZoomOut() => ZoomBy(1f / 1.18f);
+
+    public void ResetView()
+    {
+        _scale = 1f;
+        _offset = new PointF(0, 0);
+        ApplyTransform();
+    }
+
+    private void ZoomBy(float factor)
+    {
+        _scale = Math.Clamp(_scale * factor, .55f, 2.8f);
+        ApplyTransform();
+    }
+
+    private void OnPinchUpdated(object? sender, PinchGestureUpdatedEventArgs e)
+    {
+        CancelLongPress();
+        if (e.Status == GestureStatus.Started)
+        {
+            _pinchStartScale = _scale;
+        }
+        else if (e.Status == GestureStatus.Running)
+        {
+            _scale = Math.Clamp(_pinchStartScale * (float)e.Scale, .55f, 2.8f);
+            ApplyTransform();
+        }
+    }
+
+    private void OnPanUpdated(object? sender, PanUpdatedEventArgs e)
+    {
+        if (e.StatusType == GestureStatus.Started)
+        {
+            CancelLongPress();
+            _panStart = _offset;
+        }
+        else if (e.StatusType == GestureStatus.Running)
+        {
+            _offset = new PointF(
+                _panStart.X + (float)e.TotalX,
+                _panStart.Y + (float)e.TotalY);
+            ApplyTransform();
+        }
+    }
+
+    private void OnTapped(object? sender, TappedEventArgs e)
+    {
+        if (_longPressTriggered)
+        {
+            _longPressTriggered = false;
+            return;
+        }
+
+        if (!TryGetNode(e.GetPosition(_graphicsView), out var nodeId))
+        {
+            _drawable.RevealNode(null);
+            _graphicsView.Invalidate();
+            return;
+        }
+
+        _drawable.RevealNode(nodeId);
+        _graphicsView.Invalidate();
+    }
+
+    private void OnDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        CancelLongPress();
+        if (TryGetNode(e.GetPosition(_graphicsView), out var nodeId))
+        {
+            RequestNodeDetails(nodeId);
+        }
+    }
+
+    private void OnPointerPressed(object? sender, PointerEventArgs e)
+    {
+        CancelLongPress();
+        _longPressTriggered = false;
+
+        var position = e.GetPosition(_graphicsView);
+        if (position is null)
+        {
+            return;
+        }
+
+        _pointerDownPoint = new PointF((float)position.Value.X, (float)position.Value.Y);
+        if (!_drawable.TryHitTest(_pointerDownPoint, out var nodeId))
+        {
+            return;
+        }
+
+        var cancellation = new CancellationTokenSource();
+        _longPressCancellation = cancellation;
+        _ = WaitForLongPressAsync(nodeId, cancellation);
+    }
+
+    private void OnPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_longPressCancellation is null)
+        {
+            return;
+        }
+
+        var position = e.GetPosition(_graphicsView);
+        if (position is null)
+        {
+            return;
+        }
+
+        var current = new PointF((float)position.Value.X, (float)position.Value.Y);
+        var dx = current.X - _pointerDownPoint.X;
+        var dy = current.Y - _pointerDownPoint.Y;
+        if (MathF.Sqrt(dx * dx + dy * dy) > LongPressMoveTolerance)
+        {
+            CancelLongPress();
+        }
+    }
+
+    private void OnPointerReleased(object? sender, PointerEventArgs e) => CancelLongPress();
+
+    private async Task WaitForLongPressAsync(Guid nodeId, CancellationTokenSource cancellation)
+    {
+        try
+        {
+            await Task.Delay(LongPressDelayMilliseconds, cancellation.Token);
+            if (cancellation.IsCancellationRequested || _longPressCancellation != cancellation)
+            {
+                return;
+            }
+
+            Dispatcher.Dispatch(() =>
+            {
+                if (cancellation.IsCancellationRequested || _longPressCancellation != cancellation)
+                {
+                    return;
+                }
+
+                _longPressTriggered = true;
+                RequestNodeDetails(nodeId);
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal when the pointer moves or is released before the hold threshold.
+        }
+    }
+
+    private void RequestNodeDetails(Guid nodeId)
+    {
+        _drawable.RevealNode(nodeId);
+        _drawable.SetSelected(nodeId);
+        _graphicsView.Invalidate();
+        NodeSelected?.Invoke(this, new MemoryGraphNodeSelectedEventArgs(nodeId));
+    }
+
+    private bool TryGetNode(Point? position, out Guid nodeId)
+    {
+        if (position is null)
+        {
+            nodeId = Guid.Empty;
+            return false;
+        }
+
+        var point = new PointF((float)position.Value.X, (float)position.Value.Y);
+        return _drawable.TryHitTest(point, out nodeId);
+    }
+
+    private void CancelLongPress()
+    {
+        var cancellation = Interlocked.Exchange(ref _longPressCancellation, null);
+        if (cancellation is null)
+        {
+            return;
+        }
+
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+
+    private void ApplyTransform()
+    {
+        _drawable.SetTransform(_scale, _offset);
+        _graphicsView.Invalidate();
+    }
+}
+
+internal sealed class MemoryGraphDrawable : IDrawable
+{
+    private const float UserRadius = 40f;
+    private const float AreaRadius = 34f;
+    private const float MinimumEntityRadius = 16f;
+    private const float MaximumEntityRadius = 22f;
+    private const float CollisionPadding = 7f;
+    private const double GoldenAngle = 2.39996322972865332d;
+
+    private IReadOnlyList<MemoryNode> _nodes = Array.Empty<MemoryNode>();
+    private IReadOnlyList<MemoryEdge> _edges = Array.Empty<MemoryEdge>();
+    private readonly Dictionary<Guid, NodeVisual> _visuals = new();
+    private readonly Dictionary<Guid, AreaVisual> _areaVisuals = new();
+    private float _scale = 1f;
+    private PointF _offset;
+    private Guid? _selectedNodeId;
+    private Guid? _revealedNodeId;
+    private IReadOnlyList<Guid> _orderedAreaNodeIds = Array.Empty<Guid>();
+
+    public void SetData(
+        IReadOnlyList<MemoryNode> nodes,
+        IReadOnlyList<MemoryEdge> edges,
+        IReadOnlyList<Guid> orderedAreaNodeIds)
+    {
+        _orderedAreaNodeIds = orderedAreaNodeIds;
+        var prioritized = nodes
+            .OrderBy(x => x.Kind == MemoryKind.LifeArea ? 0 : IsUserNode(x) ? 1 : 2)
+            .ThenByDescending(x => x.Importance)
+            .ThenBy(x => x.Title)
+            .Take(160)
+            .ToArray();
+
+        _nodes = prioritized;
+        var nodeIds = _nodes.Select(x => x.Id).ToHashSet();
+        _edges = edges
+            .Where(x => !x.IsDeleted && nodeIds.Contains(x.SourceNodeId) && nodeIds.Contains(x.TargetNodeId))
+            .Take(420)
+            .ToArray();
+
+        if (_selectedNodeId.HasValue && !nodeIds.Contains(_selectedNodeId.Value))
+        {
+            _selectedNodeId = null;
+        }
+        if (_revealedNodeId.HasValue && !nodeIds.Contains(_revealedNodeId.Value))
+        {
+            _revealedNodeId = null;
+        }
+    }
+
+    public void SetSelected(Guid? nodeId) => _selectedNodeId = nodeId;
+    public void RevealNode(Guid? nodeId) => _revealedNodeId = nodeId;
+
+    public void SetTransform(float scale, PointF offset)
+    {
+        _scale = scale;
+        _offset = offset;
+    }
+
+    public bool TryHitTest(PointF screenPoint, out Guid nodeId)
+    {
+        var world = new PointF(
+            (screenPoint.X - _offset.X) / _scale,
+            (screenPoint.Y - _offset.Y) / _scale);
+
+        foreach (var item in _visuals.Values
+                     .OrderByDescending(x => x.NodeId == _selectedNodeId)
+                     .ThenByDescending(x => x.NodeId == _revealedNodeId)
+                     .ThenByDescending(x => x.Layer))
+        {
+            var dx = world.X - item.Center.X;
+            var dy = world.Y - item.Center.Y;
+            if (dx * dx + dy * dy <= item.Radius * item.Radius)
+            {
+                nodeId = item.NodeId;
+                return true;
+            }
+        }
+
+        nodeId = Guid.Empty;
+        return false;
+    }
+
+    public void Draw(ICanvas canvas, RectF dirtyRect)
+    {
+        canvas.SaveState();
+        canvas.Translate(_offset.X, _offset.Y);
+        canvas.Scale(_scale, _scale);
+
+        var width = Math.Max(760f, dirtyRect.Width / _scale);
+        var height = Math.Max(580f, dirtyRect.Height / _scale);
+        var positions = CalculatePositions(width, height);
+
+        BuildVisuals(positions);
+        DrawAtlasBackground(canvas, width, height);
+        DrawAreaZones(canvas);
+        DrawAreaSpokes(canvas, positions);
+        DrawSelectedRelations(canvas, positions);
+        DrawNodes(canvas);
+        DrawRevealedTitle(canvas, width, height);
+
+        canvas.RestoreState();
+    }
+
+    private Dictionary<Guid, PointF> CalculatePositions(float width, float height)
+    {
+        var result = new Dictionary<Guid, PointF>();
+        _areaVisuals.Clear();
+        if (_nodes.Count == 0)
+        {
+            return result;
+        }
+
+        var center = new PointF(width / 2f, height / 2f);
+        var user = _nodes.FirstOrDefault(IsUserNode)
+                   ?? _nodes.FirstOrDefault(x => x.Kind != MemoryKind.LifeArea)
+                   ?? _nodes.First();
+        result[user.Id] = center;
+
+        var areaNodesById = _nodes
+            .Where(x => x.Kind == MemoryKind.LifeArea)
+            .ToDictionary(x => x.Id);
+        var orderedAreaNodes = _orderedAreaNodeIds
+            .Where(areaNodesById.ContainsKey)
+            .Select(x => areaNodesById[x]);
+        var remainingAreaNodes = areaNodesById.Values
+            .Where(x => !_orderedAreaNodeIds.Contains(x.Id))
+            .OrderBy(x => x.Title);
+        var areaNodes = orderedAreaNodes
+            .Concat(remainingAreaNodes)
+            .Take(8)
+            .ToArray();
+
+        var atlasRadius = Math.Clamp(MathF.Min(width, height) * .36f, 205f, 315f);
+        var zoneRadius = Math.Clamp(atlasRadius * .44f, 92f, 132f);
+        for (var index = 0; index < areaNodes.Length; index++)
+        {
+            var angle = -Math.PI / 2d + 2d * Math.PI * index / Math.Max(1, areaNodes.Length);
+            var areaCenter = new PointF(
+                center.X + atlasRadius * (float)Math.Cos(angle),
+                center.Y + atlasRadius * (float)Math.Sin(angle));
+            result[areaNodes[index].Id] = areaCenter;
+            _areaVisuals[areaNodes[index].Id] = new AreaVisual(
+                areaNodes[index].Id,
+                areaCenter,
+                zoneRadius,
+                AreaColor(index));
+        }
+
+        var occupied = new List<OccupiedCircle>
+        {
+            new(user.Id, center, UserRadius + 8f)
+        };
+        occupied.AddRange(areaNodes.Select(x =>
+            new OccupiedCircle(x.Id, result[x.Id], AreaRadius + 8f)));
+
+        var areaIds = areaNodes.Select(x => x.Id).ToHashSet();
+        var entities = _nodes
+            .Where(x => x.Id != user.Id && x.Kind != MemoryKind.LifeArea)
+            .OrderByDescending(x => GetAreaMemberships(x.Id, areaIds).Count)
+            .ThenByDescending(x => x.Importance)
+            .ThenBy(x => x.Title)
+            .ToArray();
+
+        var unassignedIndex = 0;
+        foreach (var node in entities)
+        {
+            var memberships = GetAreaMemberships(node.Id, areaIds);
+            PointF basePoint;
+            if (memberships.Count > 0)
+            {
+                var membershipCenters = memberships
+                    .Where(result.ContainsKey)
+                    .Select(x => result[x])
+                    .ToArray();
+                basePoint = membershipCenters.Length == 0
+                    ? center
+                    : new PointF(
+                        membershipCenters.Average(x => x.X),
+                        membershipCenters.Average(x => x.Y));
+            }
+            else
+            {
+                var angle = SeedAngle(node.Id) + 2d * Math.PI * unassignedIndex / Math.Max(1, entities.Length);
+                var neutralRadius = Math.Clamp(atlasRadius * .42f, 88f, 132f);
+                basePoint = new PointF(
+                    center.X + neutralRadius * (float)Math.Cos(angle),
+                    center.Y + neutralRadius * (float)Math.Sin(angle));
+                unassignedIndex++;
+            }
+
+            var radius = RadiusFor(node);
+            var placed = FindAvailablePosition(
+                node.Id,
+                basePoint,
+                radius,
+                occupied,
+                width,
+                height);
+            result[node.Id] = placed;
+            occupied.Add(new OccupiedCircle(node.Id, placed, radius));
+        }
+
+        return result;
+    }
+
+    private void BuildVisuals(IReadOnlyDictionary<Guid, PointF> positions)
+    {
+        _visuals.Clear();
+        foreach (var node in _nodes)
+        {
+            if (!positions.TryGetValue(node.Id, out var center))
+            {
+                continue;
+            }
+
+            var layer = IsUserNode(node) ? 3 : node.Kind == MemoryKind.LifeArea ? 1 : 2;
+            _visuals[node.Id] = new NodeVisual(node.Id, center, RadiusFor(node), layer);
+        }
+    }
+
+    private static PointF FindAvailablePosition(
+        Guid nodeId,
+        PointF basePoint,
+        float radius,
+        IReadOnlyList<OccupiedCircle> occupied,
+        float width,
+        float height)
+    {
+        var seedAngle = SeedAngle(nodeId);
+        for (var attempt = 0; attempt < 56; attempt++)
+        {
+            var distance = attempt == 0 ? 0f : 13f * MathF.Sqrt(attempt);
+            var angle = seedAngle + attempt * GoldenAngle;
+            var candidate = new PointF(
+                basePoint.X + distance * (float)Math.Cos(angle),
+                basePoint.Y + distance * (float)Math.Sin(angle));
+            candidate = ClampPoint(candidate, radius + 14f, width, height);
+
+            var overlaps = occupied.Any(existing =>
+            {
+                var dx = candidate.X - existing.Center.X;
+                var dy = candidate.Y - existing.Center.Y;
+                var minimum = radius + existing.Radius + CollisionPadding;
+                return dx * dx + dy * dy < minimum * minimum;
+            });
+            if (!overlaps)
+            {
+                return candidate;
+            }
+        }
+
+        return ClampPoint(basePoint, radius + 14f, width, height);
+    }
+
+    private HashSet<Guid> GetAreaMemberships(Guid nodeId, IReadOnlySet<Guid> areaIds)
+    {
+        var result = new HashSet<Guid>();
+        foreach (var edge in _edges.Where(x => x.RelationType == MemoryRelationType.BelongsToArea))
+        {
+            if (edge.SourceNodeId == nodeId && areaIds.Contains(edge.TargetNodeId))
+            {
+                result.Add(edge.TargetNodeId);
+            }
+            else if (edge.TargetNodeId == nodeId && areaIds.Contains(edge.SourceNodeId))
+            {
+                result.Add(edge.SourceNodeId);
+            }
+        }
+        return result;
+    }
+
+    private static PointF ClampPoint(PointF point, float margin, float width, float height) => new(
+        Math.Clamp(point.X, margin, width - margin),
+        Math.Clamp(point.Y, margin, height - margin));
+
+    private static double SeedAngle(Guid id)
+    {
+        var bytes = id.ToByteArray();
+        var seed = BitConverter.ToUInt32(bytes, 0);
+        return seed / (double)uint.MaxValue * Math.PI * 2d;
+    }
+
+    private void DrawAtlasBackground(ICanvas canvas, float width, float height)
+    {
+        canvas.FillColor = ResourceColor("CardBackground", "#111521");
+        canvas.FillRectangle(0, 0, width, height);
+
+        var userNode = _nodes.FirstOrDefault(IsUserNode)
+                       ?? _nodes.FirstOrDefault(x => x.Kind != MemoryKind.LifeArea);
+        if (userNode is null || !_visuals.TryGetValue(userNode.Id, out var user))
+        {
+            return;
+        }
+
+        canvas.Alpha = .12f;
+        canvas.StrokeColor = ResourceColor("TextSecondary", "#A7AEC4");
+        canvas.StrokeSize = 1f;
+        foreach (var radius in new[] { 92f, 168f, 248f })
+        {
+            canvas.DrawCircle(user.Center.X, user.Center.Y, radius);
+        }
+        canvas.Alpha = 1f;
+    }
+
+    private void DrawAreaZones(ICanvas canvas)
+    {
+        foreach (var area in _areaVisuals.Values)
+        {
+            canvas.FillColor = area.Color;
+            canvas.Alpha = .10f;
+            canvas.FillCircle(area.Center.X, area.Center.Y, area.Radius);
+            canvas.StrokeColor = area.Color;
+            canvas.StrokeSize = 1.4f;
+            canvas.Alpha = .35f;
+            canvas.DrawCircle(area.Center.X, area.Center.Y, area.Radius);
+        }
+        canvas.Alpha = 1f;
+    }
+
+    private void DrawAreaSpokes(ICanvas canvas, IReadOnlyDictionary<Guid, PointF> positions)
+    {
+        var user = _nodes.FirstOrDefault(IsUserNode)
+                   ?? _nodes.FirstOrDefault(x => x.Kind != MemoryKind.LifeArea);
+        if (user is null || !positions.TryGetValue(user.Id, out var center))
+        {
+            return;
+        }
+
+        canvas.StrokeSize = 1.1f;
+        canvas.Alpha = .18f;
+        foreach (var area in _areaVisuals.Values)
+        {
+            canvas.StrokeColor = area.Color;
+            canvas.DrawLine(center.X, center.Y, area.Center.X, area.Center.Y);
+        }
+        canvas.Alpha = 1f;
+    }
+
+    private void DrawSelectedRelations(ICanvas canvas, IReadOnlyDictionary<Guid, PointF> positions)
+    {
+        if (!_selectedNodeId.HasValue || !positions.TryGetValue(_selectedNodeId.Value, out var selectedCenter))
+        {
+            return;
+        }
+
+        foreach (var edge in _edges
+                     .Where(x => x.SourceNodeId == _selectedNodeId || x.TargetNodeId == _selectedNodeId)
+                     .Take(36))
+        {
+            var otherId = edge.SourceNodeId == _selectedNodeId ? edge.TargetNodeId : edge.SourceNodeId;
+            if (!positions.TryGetValue(otherId, out var otherCenter))
+            {
+                continue;
+            }
+
+            var targetId = edge.TargetNodeId;
+            var source = edge.SourceNodeId == _selectedNodeId ? selectedCenter : otherCenter;
+            var target = edge.SourceNodeId == _selectedNodeId ? otherCenter : selectedCenter;
+            canvas.Alpha = edge.IsUserConfirmed ? .82f : .45f;
+            canvas.StrokeColor = edge.RelationType == MemoryRelationType.BelongsToArea
+                ? Color.FromArgb("#78B7D0")
+                : Color.FromArgb("#A99CFF");
+            canvas.StrokeSize = edge.RelationType == MemoryRelationType.BelongsToArea ? 1.8f : 2.2f;
+            canvas.DrawLine(source.X, source.Y, target.X, target.Y);
+
+            var targetRadius = _visuals.TryGetValue(targetId, out var targetVisual)
+                ? targetVisual.Radius
+                : MinimumEntityRadius;
+            DrawArrow(canvas, source, target, targetRadius);
+        }
+        canvas.Alpha = 1f;
+    }
+
+    private static void DrawArrow(ICanvas canvas, PointF source, PointF target, float targetRadius)
+    {
+        var dx = target.X - source.X;
+        var dy = target.Y - source.Y;
+        var length = MathF.Sqrt(dx * dx + dy * dy);
+        if (length < 1f)
+        {
+            return;
+        }
+
+        var ux = dx / length;
+        var uy = dy / length;
+        var endX = target.X - ux * (targetRadius + 4f);
+        var endY = target.Y - uy * (targetRadius + 4f);
+        var left = new PointF(endX - ux * 9f - uy * 4f, endY - uy * 9f + ux * 4f);
+        var right = new PointF(endX - ux * 9f + uy * 4f, endY - uy * 9f - ux * 4f);
+        canvas.DrawLine(endX, endY, left.X, left.Y);
+        canvas.DrawLine(endX, endY, right.X, right.Y);
+    }
+
+    private void DrawNodes(ICanvas canvas)
+    {
+        foreach (var node in _nodes.OrderBy(x => _visuals.TryGetValue(x.Id, out var visual) ? visual.Layer : 0))
+        {
+            if (!_visuals.TryGetValue(node.Id, out var visual))
+            {
+                continue;
+            }
+
+            if (node.Kind == MemoryKind.LifeArea)
+            {
+                DrawAreaNode(canvas, node, visual);
+            }
+            else if (IsUserNode(node))
+            {
+                DrawUserNode(canvas, node, visual);
+            }
+            else
+            {
+                DrawEntityNode(canvas, node, visual);
+            }
+        }
+    }
+
+    private void DrawAreaNode(ICanvas canvas, MemoryNode node, NodeVisual visual)
+    {
+        var color = _areaVisuals.TryGetValue(node.Id, out var area)
+            ? area.Color
+            : Color.FromArgb("#2F6B8A");
+
+        canvas.Alpha = node.IsUserConfirmed ? 1f : .65f;
+        canvas.FillColor = color;
+        canvas.FillCircle(visual.Center.X, visual.Center.Y, visual.Radius);
+        canvas.StrokeColor = node.Id == _selectedNodeId ? Colors.White : Color.FromArgb("#DCE5F2");
+        canvas.StrokeSize = node.Id == _selectedNodeId ? 3.2f : 1.4f;
+        canvas.DrawCircle(visual.Center.X, visual.Center.Y, visual.Radius);
+        canvas.Alpha = 1f;
+
+        canvas.FontColor = Colors.White;
+        canvas.FontSize = 9.5f;
+        canvas.DrawString(
+            Truncate(node.Title, 15),
+            visual.Center.X - visual.Radius + 4f,
+            visual.Center.Y - 12f,
+            visual.Radius * 2f - 8f,
+            24f,
+            HorizontalAlignment.Center,
+            VerticalAlignment.Center);
+    }
+
+    private static void DrawUserNode(ICanvas canvas, MemoryNode node, NodeVisual visual)
+    {
+        canvas.FillColor = Color.FromArgb("#6C5CE7");
+        canvas.FillCircle(visual.Center.X, visual.Center.Y, visual.Radius);
+        canvas.StrokeColor = Colors.White;
+        canvas.StrokeSize = 3f;
+        canvas.DrawCircle(visual.Center.X, visual.Center.Y, visual.Radius);
+        canvas.FontColor = Colors.White;
+        canvas.FontSize = 14f;
+        canvas.DrawString(
+            Truncate(node.Title, 8),
+            visual.Center.X - visual.Radius,
+            visual.Center.Y - 14f,
+            visual.Radius * 2f,
+            28f,
+            HorizontalAlignment.Center,
+            VerticalAlignment.Center);
+    }
+
+    private void DrawEntityNode(ICanvas canvas, MemoryNode node, NodeVisual visual)
+    {
+        canvas.Alpha = node.IsUserConfirmed ? 1f : .62f;
+        canvas.FillColor = ColorFor(node.Kind);
+        canvas.FillCircle(visual.Center.X, visual.Center.Y, visual.Radius);
+
+        var highlighted = node.Id == _selectedNodeId || node.Id == _revealedNodeId;
+        canvas.StrokeColor = highlighted ? Colors.White : Color.FromArgb("#C8CDDB");
+        canvas.StrokeSize = node.Id == _selectedNodeId ? 3.2f : highlighted ? 2.3f : 1f;
+        canvas.DrawCircle(visual.Center.X, visual.Center.Y, visual.Radius);
+        canvas.Alpha = 1f;
+
+        canvas.FontColor = Colors.White;
+        canvas.FontSize = Math.Clamp(visual.Radius * .72f, 10f, 14f);
+        canvas.DrawString(
+            Initial(node.Title),
+            visual.Center.X - visual.Radius,
+            visual.Center.Y - visual.Radius,
+            visual.Radius * 2f,
+            visual.Radius * 2f,
+            HorizontalAlignment.Center,
+            VerticalAlignment.Center);
+    }
+
+    private void DrawRevealedTitle(ICanvas canvas, float width, float height)
+    {
+        var nodeId = _revealedNodeId ?? _selectedNodeId;
+        if (!nodeId.HasValue || !_visuals.TryGetValue(nodeId.Value, out var visual))
+        {
+            return;
+        }
+
+        var node = _nodes.FirstOrDefault(x => x.Id == nodeId.Value);
+        if (node is null || IsUserNode(node))
+        {
+            return;
+        }
+
+        var text = Truncate(node.Title, 38);
+        var pillWidth = Math.Clamp(34f + text.Length * 7.2f, 96f, 280f);
+        const float pillHeight = 34f;
+        var x = Math.Clamp(visual.Center.X - pillWidth / 2f, 8f, width - pillWidth - 8f);
+        var preferredY = visual.Center.Y - visual.Radius - pillHeight - 10f;
+        var y = preferredY >= 8f
+            ? preferredY
+            : Math.Clamp(visual.Center.Y + visual.Radius + 10f, 8f, height - pillHeight - 8f);
+
+        canvas.Alpha = .96f;
+        canvas.FillColor = Color.FromArgb("#252B3A");
+        canvas.FillRoundedRectangle(x, y, pillWidth, pillHeight, 13f);
+        canvas.StrokeColor = Color.FromArgb("#C8CDDB");
+        canvas.StrokeSize = 1f;
+        canvas.DrawRoundedRectangle(x, y, pillWidth, pillHeight, 13f);
+        canvas.Alpha = 1f;
+        canvas.FontColor = Colors.White;
+        canvas.FontSize = 11.5f;
+        canvas.DrawString(
+            text,
+            x + 10f,
+            y + 4f,
+            pillWidth - 20f,
+            pillHeight - 8f,
+            HorizontalAlignment.Center,
+            VerticalAlignment.Center);
+    }
+
+    private static float RadiusFor(MemoryNode node)
+    {
+        if (IsUserNode(node))
+        {
+            return UserRadius;
+        }
+        if (node.Kind == MemoryKind.LifeArea)
+        {
+            return AreaRadius;
+        }
+        return Math.Clamp(MinimumEntityRadius + (node.Importance - 1) * 1.5f, MinimumEntityRadius, MaximumEntityRadius);
+    }
+
+    private static bool IsUserNode(MemoryNode node) =>
+        node.Kind == MemoryKind.Person &&
+        (string.Equals(node.Title, "من", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(node.Title, "Me", StringComparison.OrdinalIgnoreCase));
+
+    private static string Initial(string value)
+    {
+        var trimmed = value.Trim();
+        return string.IsNullOrEmpty(trimmed) ? "•" : trimmed[..1].ToUpperInvariant();
+    }
+
+    private static string Truncate(string value, int max) =>
+        value.Length <= max ? value : $"{value[..(max - 1)]}…";
+
+    private static Color ResourceColor(string key, string fallback)
+    {
+        if (Microsoft.Maui.Controls.Application.Current?.Resources.TryGetValue(key, out var value) == true &&
+            value is Color color)
+        {
+            return color;
+        }
+        return Color.FromArgb(fallback);
+    }
+
+    private static Color AreaColor(int index) => index % 8 switch
+    {
+        0 => Color.FromArgb("#4F6BED"),
+        1 => Color.FromArgb("#2E8B78"),
+        2 => Color.FromArgb("#D15B64"),
+        3 => Color.FromArgb("#C96F3B"),
+        4 => Color.FromArgb("#C6538C"),
+        5 => Color.FromArgb("#8A64D6"),
+        6 => Color.FromArgb("#D49A32"),
+        _ => Color.FromArgb("#4C8A6B")
+    };
+
+    private static Color ColorFor(MemoryKind kind) => kind switch
+    {
+        MemoryKind.Person => Color.FromArgb("#9B4D7C"),
+        MemoryKind.Organization => Color.FromArgb("#5B5FC7"),
+        MemoryKind.Activity => Color.FromArgb("#356F62"),
+        MemoryKind.Habit => Color.FromArgb("#4A7A45"),
+        MemoryKind.Game => Color.FromArgb("#7B5796"),
+        MemoryKind.Goal => Color.FromArgb("#9A6B2F"),
+        MemoryKind.Task => Color.FromArgb("#486A9A"),
+        MemoryKind.Emotion => Color.FromArgb("#A34F55"),
+        MemoryKind.Routine => Color.FromArgb("#4E7780"),
+        MemoryKind.Role => Color.FromArgb("#6C5B8C"),
+        MemoryKind.Place => Color.FromArgb("#397A67"),
+        MemoryKind.Preference => Color.FromArgb("#7655A6"),
+        MemoryKind.Constraint => Color.FromArgb("#986A30"),
+        MemoryKind.Decision => Color.FromArgb("#347A78"),
+        MemoryKind.Event => Color.FromArgb("#3F6EA8"),
+        _ => Color.FromArgb("#61578B")
+    };
+
+    private readonly record struct NodeVisual(Guid NodeId, PointF Center, float Radius, int Layer);
+    private readonly record struct AreaVisual(Guid NodeId, PointF Center, float Radius, Color Color);
+    private readonly record struct OccupiedCircle(Guid NodeId, PointF Center, float Radius);
+}

@@ -24,6 +24,13 @@ public static class MauiProgram
         builder.Services.AddSingleton<IDiagnosticLogger, DiagnosticLogger>();
         builder.Services.AddSingleton<IClock, SystemClock>();
         builder.Services.AddSingleton<LifeContextService>();
+        builder.Services.AddSingleton<FreeAiQuotaService>();
+        builder.Services.AddSingleton<PuterAiBridgeService>();
+        builder.Services.AddSingleton<TodayPriorityStore>();
+        builder.Services.AddSingleton<GrowthFeedbackService>();
+        builder.Services.AddSingleton<ISpeechToTextService, SpeechToTextService>();
+        builder.Services.AddSingleton<LifeGraphCaptureService>();
+        builder.Services.AddSingleton<LifeAtlasSyncService>();
 
         builder.Services.AddSingleton(new LifeOsDatabase(ResolveDatabasePath()));
         builder.Services.AddSingleton<ITaskRepository, TaskRepository>();
@@ -64,6 +71,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<UserProfileService>();
         builder.Services.AddSingleton<LifeWheelService>();
         builder.Services.AddSingleton<PerformanceScoreService>();
+        builder.Services.AddSingleton<ReportingInsightsService>();
 
         builder.Services.AddTransient<DashboardViewModel>();
         builder.Services.AddTransient<BrainDumpViewModel>();

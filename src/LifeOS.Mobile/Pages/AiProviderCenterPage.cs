@@ -8,11 +8,14 @@ public sealed class AiProviderCenterPage : ContentPage
 {
     private readonly AiProviderCenterViewModel _vm;
 
-    public AiProviderCenterPage(AiProviderCenterViewModel vm, LocalizationService text)
+    public AiProviderCenterPage(
+        AiProviderCenterViewModel vm,
+        LocalizationService text,
+        PuterAiBridgeService freeAiBridge)
     {
         _vm = vm;
         BindingContext = vm;
-        Title = text["AiProviderCenter"];
+        Title = text["PersonalAiConnection"];
         Ui.StylePage(this, text);
 
         var provider = new Picker
@@ -45,10 +48,7 @@ public sealed class AiProviderCenterPage : ContentPage
         };
         apiKey.SetDynamicResource(Entry.TextColorProperty, "TextPrimary");
         apiKey.SetDynamicResource(Entry.PlaceholderColorProperty, "TextSecondary");
-        apiKey.SetBinding(
-            Entry.TextProperty,
-            nameof(AiProviderCenterViewModel.ApiKey),
-            BindingMode.TwoWay);
+        apiKey.SetBinding(Entry.TextProperty, nameof(AiProviderCenterViewModel.ApiKey), BindingMode.TwoWay);
         apiKey.SetBinding(IsVisibleProperty, nameof(AiProviderCenterViewModel.RequiresApiKey));
 
         var apiKeyStatus = Ui.Secondary(string.Empty, 11);
@@ -81,8 +81,13 @@ public sealed class AiProviderCenterPage : ContentPage
         var remove = Ui.Small(text["RemoveApiKey"]);
         remove.Command = vm.RemoveKeyCommand;
         remove.SetBinding(IsVisibleProperty, nameof(AiProviderCenterViewModel.CanRemoveKey));
+        var useFree = Ui.Outline(text["ReturnToFreeAi"]);
+        useFree.Command = vm.UseFreeAiCommand;
+        useFree.SetBinding(
+            IsVisibleProperty,
+            new Binding(nameof(AiProviderCenterViewModel.IsFreeMode), converter: new InverseBoolConverter()));
 
-        foreach (var button in new[] { save, test, remove })
+        foreach (var button in new[] { save, test, remove, useFree })
         {
             button.SetBinding(
                 IsEnabledProperty,
@@ -96,7 +101,7 @@ public sealed class AiProviderCenterPage : ContentPage
             JustifyContent = FlexJustify.Start,
             AlignItems = FlexAlignItems.Center
         };
-        foreach (var button in new[] { save, test, remove })
+        foreach (var button in new[] { save, test, remove, useFree })
         {
             button.Margin = new Thickness(0, 0, 8, 8);
             actions.Children.Add(button);
@@ -131,11 +136,13 @@ public sealed class AiProviderCenterPage : ContentPage
         var apiKeyField = Ui.Field(text["ApiKey"], apiKey, text["ApiKeyFieldHint"]);
         apiKeyField.SetBinding(IsVisibleProperty, nameof(AiProviderCenterViewModel.RequiresApiKey));
 
-        var form = new VerticalStackLayout
+        var personalForm = Ui.Card(new VerticalStackLayout
         {
             Spacing = 14,
             Children =
             {
+                Ui.Label(text["PersonalAiConnection"], 19, true),
+                Ui.Secondary(text["PersonalAiOptional"], 12),
                 Ui.Field(text["Provider"], provider),
                 Ui.SettingRow(text["Enabled"], enabled),
                 Ui.Field(text["DisplayName"], displayName),
@@ -147,7 +154,30 @@ public sealed class AiProviderCenterPage : ContentPage
                 Ui.Secondary(text["SecureStorageNotice"], 12),
                 Ui.ErrorLabel()
             }
-        };
+        });
+
+        var freeStatus = Ui.Label(string.Empty, 14, true);
+        freeStatus.SetBinding(Label.TextProperty, nameof(AiProviderCenterViewModel.FreeAiStatus));
+        var freeQuota = Ui.Secondary(string.Empty, 12);
+        freeQuota.SetBinding(Label.TextProperty, nameof(AiProviderCenterViewModel.FreeAiQuotaText));
+        var refreshFree = Ui.Small(text["Refresh"]);
+        refreshFree.Command = vm.RefreshFreeAiCommand;
+        var freeBridgeView = new PuterAiBridgeView(freeAiBridge);
+        var freeCard = Ui.Card(new VerticalStackLayout
+        {
+            Spacing = 10,
+            Children =
+            {
+                Ui.Label(text["FreeAiTitle"], 20, true),
+                Ui.Secondary(text["FreeAiDescription"], 13),
+                freeStatus,
+                freeQuota,
+                freeBridgeView,
+                refreshFree,
+                Ui.Secondary(text["FreeAiPrivacyNotice"], 11)
+            }
+        });
+        freeCard.SetBinding(IsVisibleProperty, nameof(AiProviderCenterViewModel.IsFreeMode));
 
         Content = new ScrollView
         {
@@ -159,9 +189,11 @@ public sealed class AiProviderCenterPage : ContentPage
                 HorizontalOptions = LayoutOptions.Center,
                 Children =
                 {
-                    Ui.Secondary(text["ByokDescription"], 13),
+                    Ui.Label(text["AiAccessModes"], 25, true),
+                    Ui.Secondary(text["AiAccessModesDescription"], 13),
                     connectionCard,
-                    Ui.Card(form)
+                    freeCard,
+                    personalForm
                 }
             }
         };

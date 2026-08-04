@@ -22,6 +22,7 @@ public sealed class MemoryPage : ContentPage
         summary.MinimumHeightRequest = 72;
 
         var kind = Ui.Picker(text["MemoryKind"], Ui.MemoryKinds(text), nameof(MemoryViewModel.SelectedKindIndex));
+        var area = Ui.Picker(text["LifeArea"], Ui.Areas(text, includeNone: true), nameof(MemoryViewModel.SelectedAreaIndex));
         var scope = Ui.Picker(text["MemoryScope"], Ui.MemoryScopes(text), nameof(MemoryViewModel.SelectedScopeIndex));
         var sensitivity = Ui.Picker(text["Sensitivity"], Ui.SensitivityLevels(text), nameof(MemoryViewModel.SelectedSensitivityIndex));
 
@@ -78,6 +79,7 @@ public sealed class MemoryPage : ContentPage
                 original,
                 summary,
                 kind,
+                area,
                 scope,
                 sensitivity,
                 importanceText,

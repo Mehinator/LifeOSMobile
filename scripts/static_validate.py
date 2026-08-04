@@ -21,7 +21,21 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parents[1]
 ERRORS: list[str] = []
-EXCLUDED_DIRS = {".git", ".vs", "bin", "obj"}
+EXCLUDED_DIRS = {
+    ".git",
+    ".vs",
+    ".lifeos-backups",
+    "bin",
+    "obj",
+    "node_modules",
+    "dist",
+    "build",
+    "coverage",
+    ".next",
+    ".nuxt",
+    ".turbo",
+    ".cache",
+}
 
 
 def error(message: str) -> None:

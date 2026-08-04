@@ -81,6 +81,95 @@ public sealed class MemoryService(IMemoryRepository memories, IClock clock)
         await memories.UpsertNodeAsync(node, ct);
     }
 
+    public async Task<MemoryNode> FindOrCreateExplicitAsync(
+        string title,
+        string originalText,
+        string summary,
+        MemoryKind kind,
+        MemoryScope scope = MemoryScope.LongTerm,
+        MemorySensitivity sensitivity = MemorySensitivity.Private,
+        int importance = 3,
+        DateTimeOffset? occurredAtUtc = null,
+        CancellationToken ct = default)
+    {
+        var existing = (await GetAllAsync(true, ct)).FirstOrDefault(x =>
+            x.Kind == kind &&
+            string.Equals(x.Title.Trim(), title.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        return await CreateExplicitAsync(
+            title,
+            originalText,
+            summary,
+            kind,
+            scope,
+            sensitivity,
+            importance,
+            occurredAtUtc,
+            null,
+            ct);
+    }
+
+    public async Task<MemoryEdge?> LinkIfMissingAsync(
+        Guid sourceNodeId,
+        Guid targetNodeId,
+        MemoryRelationType relationType,
+        CancellationToken ct = default)
+    {
+        var existing = await memories.FindEdgeAsync(
+            sourceNodeId,
+            targetNodeId,
+            relationType,
+            includeDeleted: true,
+            ct);
+
+        // A deleted edge is a user tombstone. Automatic sync must not recreate it.
+        if (existing is not null)
+        {
+            return existing.IsDeleted ? null : existing;
+        }
+
+        return await LinkAsync(sourceNodeId, targetNodeId, relationType, ct);
+    }
+
+    public async Task<MemoryEdge> LinkOrRestoreAsync(
+        Guid sourceNodeId,
+        Guid targetNodeId,
+        MemoryRelationType relationType,
+        CancellationToken ct = default)
+    {
+        var existing = await memories.FindEdgeAsync(
+            sourceNodeId,
+            targetNodeId,
+            relationType,
+            includeDeleted: true,
+            ct);
+
+        if (existing is null)
+        {
+            return await LinkAsync(sourceNodeId, targetNodeId, relationType, ct);
+        }
+
+        if (existing.IsDeleted)
+        {
+            existing.Restore(clock.UtcNow);
+            await memories.UpsertEdgeAsync(existing, ct);
+        }
+
+        return existing;
+    }
+
+    public async Task DeleteEdgeAsync(Guid edgeId, CancellationToken ct = default)
+    {
+        var edge = (await memories.GetEdgesAsync(ct)).FirstOrDefault(x => x.Id == edgeId)
+                   ?? throw new KeyNotFoundException("Memory relationship not found.");
+        edge.SoftDelete(clock.UtcNow);
+        await memories.UpsertEdgeAsync(edge, ct);
+    }
+
     public async Task<MemoryEdge> LinkAsync(
         Guid sourceNodeId,
         Guid targetNodeId,

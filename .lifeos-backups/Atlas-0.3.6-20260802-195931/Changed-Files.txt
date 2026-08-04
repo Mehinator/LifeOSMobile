@@ -1,0 +1,10 @@
+﻿CHANGELOG.md
+MANIFEST.sha256
+README.md
+src/LifeOS.Mobile/LifeOS.Mobile.csproj
+src/LifeOS.Mobile/Pages/MemoryGraphCanvas.cs
+src/LifeOS.Mobile/Pages/MemoryGraphPage.cs
+src/LifeOS.Mobile/Services/AppServices.cs
+src/LifeOS.Mobile/Services/LifeAreaCatalog.cs
+src/LifeOS.Mobile/Services/LifeGraphCaptureService.cs
+src/LifeOS.Mobile/ViewModels/MemoryGraphViewModel.cs

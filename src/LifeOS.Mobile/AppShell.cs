@@ -28,7 +28,7 @@ public sealed class AppShell : Shell
 {
     private readonly Dictionary<string, FlyoutItem> _navigationItems = new(StringComparer.OrdinalIgnoreCase);
 
-    public AppShell(IServiceProvider services, LocalizationService text, PreferencesSettings settings)
+    public AppShell(IServiceProvider services, LocalizationService text, PuterAiBridgeService freeAiBridge)
     {
         Title = text["AppTitle"];
         FlowDirection = text.FlowDirection;
@@ -37,9 +37,9 @@ public sealed class AppShell : Shell
         FlyoutWidth = 270;
 
         FlyoutHeader = CreateHeader(text);
-        FlyoutFooter = CreateFooter(text);
+        FlyoutFooter = CreateFooter(text, freeAiBridge);
 
-        AddNavigationItem(AppRoutes.Dashboard, text["Dashboard"], services.GetRequiredService<DashboardPage>());
+        AddNavigationItem(AppRoutes.Dashboard, text["Today"], services.GetRequiredService<DashboardPage>());
         AddNavigationItem(AppRoutes.LifeWheel, text["LifeWheel"], services.GetRequiredService<LifeWheelPage>());
         AddNavigationItem(AppRoutes.AskZistara, text["AskZistara"], services.GetRequiredService<AskZistaraPage>());
         AddNavigationItem(AppRoutes.BrainDump, text["BrainDump"], services.GetRequiredService<BrainDumpPage>());
@@ -58,9 +58,9 @@ public sealed class AppShell : Shell
 
         SetNavBarIsVisible(this, true);
 
-        if (!settings.OnboardingCompleted && _navigationItems.TryGetValue(AppRoutes.LifeWheel, out var firstRun))
+        if (_navigationItems.TryGetValue(AppRoutes.Dashboard, out var today))
         {
-            CurrentItem = firstRun;
+            CurrentItem = today;
         }
     }
 
@@ -133,7 +133,7 @@ public sealed class AppShell : Shell
         return container;
     }
 
-    private static View CreateFooter(LocalizationService text)
+    private static View CreateFooter(LocalizationService text, PuterAiBridgeService freeAiBridge)
     {
         var label = new Label
         {
@@ -142,6 +142,13 @@ public sealed class AppShell : Shell
             Margin = new Thickness(20, 10, 20, 18)
         };
         label.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
-        return label;
+        return new Grid
+        {
+            Children =
+            {
+                label,
+                new PuterAiBridgeView(freeAiBridge, compact: true)
+            }
+        };
     }
 }
