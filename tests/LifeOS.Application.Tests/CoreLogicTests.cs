@@ -257,3 +257,36 @@ public sealed class CoreLogicTests
     }
 
 }
+
+public sealed class NarrativeTextTests
+{
+    [Fact]
+    public void Smart_title_rejects_invented_word_and_keeps_doctor()
+    {
+        var title = NarrativeText.SafeReminderTitle(
+            "فردا باید با دکتر تماس بگیرم و وقت بگیرم",
+            "با دکتر تماس بگیرم",
+            "تماس با دکستر");
+
+        Assert.Equal("تماس با دکتر", title);
+    }
+
+    [Theory]
+    [InlineData("فردا باید با دکتر تماس بگیرم", "تماس با دکتر")]
+    [InlineData("بعد میخوام روی پروژه زیستارا کار کنم", "کار روی پروژه زیستارا")]
+    [InlineData("بستنی فروشی بسته بود و نتونستم بستنی بخورم", "بستنی خوردن")]
+    public void Smart_title_is_short_and_reminder_like(string input, string expected)
+    {
+        Assert.Equal(expected, NarrativeText.BuildReminderTitle(input));
+    }
+
+    [Fact]
+    public void Semantic_similarity_recognizes_rephrased_duplicate()
+    {
+        var score = NarrativeText.Similarity(
+            "فردا با دکتر تماس بگیرم",
+            "تماس با دکتر");
+
+        Assert.True(score >= .8d);
+    }
+}

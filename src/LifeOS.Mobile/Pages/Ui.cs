@@ -233,7 +233,7 @@ internal static class Ui
             : ["Low", "Medium", "High", "Critical"];
 
     public static IReadOnlyList<string> Statuses(LocalizationService text) =>
-        [text["Pending"], text["InProgress"], text["Completed"]];
+        [text["Pending"], text["InProgress"], text["Completed"], text["Blocked"], text["Deferred"], text["Canceled"]];
 
     public static IReadOnlyList<string> PreferredTimes(LocalizationService text) =>
         [text["AnyTime"], text["Morning"], text["Afternoon"], text["Evening"]];

@@ -95,6 +95,9 @@ public sealed class LifeAtlasSyncService(
         {
             WorkItemStatus.Completed => text.IsPersian ? "انجام‌شده" : "Completed",
             WorkItemStatus.InProgress => text.IsPersian ? "در حال انجام" : "In progress",
+            WorkItemStatus.Blocked => text.IsPersian ? "به مانع خورده" : "Blocked",
+            WorkItemStatus.Deferred => text.IsPersian ? "موکول‌شده" : "Deferred",
+            WorkItemStatus.Canceled => text.IsPersian ? "لغوشده" : "Canceled",
             _ => text.IsPersian ? "باز" : "Open"
         };
         return text.IsPersian

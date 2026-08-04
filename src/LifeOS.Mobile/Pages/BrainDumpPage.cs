@@ -11,87 +11,85 @@ public sealed class BrainDumpPage : ContentPage
     {
         _vm = vm;
         BindingContext = vm;
-        Title = text["BrainDump"];
+        Title = text["MyCaptures"];
         Ui.StylePage(this, text);
 
-        var editor = Ui.Editor(text["CaptureHint"], nameof(BrainDumpViewModel.InputText));
-        editor.MinimumHeightRequest = 190;
-        var button = Ui.Primary(text["Organize"]);
-        button.Command = vm.ProcessCommand;
-        var result = Ui.Label(string.Empty, 15, true);
+        var editor = Ui.Editor(text["QuickCapturePrompt"], nameof(BrainDumpViewModel.InputText));
+        editor.MinimumHeightRequest = 110;
+        editor.MaximumHeightRequest = 220;
+        var save = Ui.Primary(text["SaveAndUnderstand"]);
+        save.Command = vm.ProcessCommand;
+        var result = Ui.Label(string.Empty, 14, true);
         result.SetBinding(Label.TextProperty, nameof(BrainDumpViewModel.ResultText));
-        var saveAsMemory = Ui.Outline(text["SaveAsMemory"]);
-        saveAsMemory.Command = vm.SaveAsMemoryCommand;
-        saveAsMemory.SetBinding(IsVisibleProperty, nameof(BrainDumpViewModel.CanSaveAsMemory));
-        var memoryStatus = Ui.Secondary(string.Empty, 12);
-        memoryStatus.SetBinding(Label.TextProperty, nameof(BrainDumpViewModel.MemorySaveStatus));
-        var resultCard = Ui.Card(new VerticalStackLayout
-        {
-            Spacing = 8,
-            Children = { result, saveAsMemory, memoryStatus }
-        });
+        var resultCard = Ui.Card(result);
         resultCard.SetBinding(IsVisibleProperty, nameof(BrainDumpViewModel.HasResult));
+
+        var refresh = Ui.Small(text["Refresh"]);
+        refresh.Command = vm.RefreshCommand;
+
+        var recent = new CollectionView
+        {
+            ItemsSource = vm.RecentEntries,
+            SelectionMode = SelectionMode.None,
+            EmptyView = Ui.EmptyState(text["NoCapturesYet"], text["NoCapturesYetHint"]),
+            ItemTemplate = new DataTemplate(() =>
+            {
+                var raw = Ui.Label(string.Empty, 14, true);
+                raw.SetBinding(Label.TextProperty, nameof(CaptureHistoryDisplayItem.RawText));
+                var time = Ui.Secondary(string.Empty, 10);
+                time.SetBinding(Label.TextProperty, nameof(CaptureHistoryDisplayItem.TimeText));
+                var summary = Ui.Secondary(string.Empty, 12);
+                summary.SetBinding(Label.TextProperty, nameof(CaptureHistoryDisplayItem.Summary));
+                var destinations = Ui.Label(string.Empty, 12);
+                destinations.SetBinding(Label.TextProperty, nameof(CaptureHistoryDisplayItem.Destinations));
+                var undo = Ui.Small(text["UndoCaptureChanges"]);
+                undo.Command = vm.UndoCommand;
+                undo.SetBinding(Button.CommandParameterProperty, ".");
+                undo.SetBinding(IsVisibleProperty, nameof(CaptureHistoryDisplayItem.CanUndo));
+                return Ui.Card(new VerticalStackLayout
+                {
+                    Spacing = 6,
+                    Children = { raw, time, summary, destinations, undo }
+                });
+            })
+        };
 
         var busy = new ActivityIndicator();
         busy.SetDynamicResource(ActivityIndicator.ColorProperty, "PrimaryColor");
         busy.SetBinding(ActivityIndicator.IsRunningProperty, nameof(BrainDumpViewModel.IsBusy));
         busy.SetBinding(IsVisibleProperty, nameof(BrainDumpViewModel.IsBusy));
 
-        var recent = new CollectionView
+        var root = new Grid
         {
-            ItemsSource = vm.RecentEntries,
-            SelectionMode = SelectionMode.None,
-            HeightRequest = 360,
-            ItemTemplate = new DataTemplate(() =>
+            Padding = new Thickness(18, 14, 18, 20),
+            RowSpacing = 10,
+            RowDefinitions =
             {
-                var raw = Ui.Label(string.Empty, 14, true);
-                raw.SetBinding(Label.TextProperty, "RawText");
-                var classification = Ui.Secondary(string.Empty);
-                classification.SetBinding(
-                    Label.TextProperty,
-                    new Binding(
-                        "Classification",
-                        converter: new BrainDumpEnumTextConverter(text),
-                        stringFormat: $"{text["Classification"]}: {{0}}"));
-                var status = Ui.Secondary(string.Empty);
-                status.SetBinding(
-                    Label.TextProperty,
-                    new Binding(
-                        "ProcessingStatus",
-                        converter: new BrainDumpEnumTextConverter(text),
-                        stringFormat: $"{text["Status"]}: {{0}}"));
-                var provider = Ui.Secondary(string.Empty, 10);
-                provider.SetBinding(
-                    Label.TextProperty,
-                    new Binding("AiProvider", stringFormat: $"{text["GeneratedBy"]}: {{0}}"));
-                return Ui.Card(new VerticalStackLayout
-                {
-                    Spacing = 4,
-                    Children = { raw, classification, status, provider }
-                });
-            })
-        };
-
-        Content = new ScrollView
-        {
-            Content = new VerticalStackLayout
-            {
-                Padding = 18,
-                Spacing = 14,
-                Children =
-                {
-                    Ui.Label(text["BrainDump"], 28, true),
-                    Ui.Secondary(text["LocalMode"]),
-                    Ui.Card(editor),
-                    button,
-                    busy,
-                    resultCard,
-                    Ui.ErrorLabel(),
-                    Ui.Label(text["RecentEntries"], 20, true),
-                    recent
-                }
+                new RowDefinition { Height = GridLength.Auto },
+                new RowDefinition { Height = GridLength.Auto },
+                new RowDefinition { Height = GridLength.Auto },
+                new RowDefinition { Height = GridLength.Auto },
+                new RowDefinition { Height = GridLength.Star }
             }
         };
+        root.Add(new VerticalStackLayout
+        {
+            Spacing = 4,
+            Children =
+            {
+                Ui.Label(text["MyCaptures"], 27, true),
+                Ui.Secondary(text["MyCapturesHint"], 12)
+            }
+        }, 0, 0);
+        root.Add(Ui.Card(new VerticalStackLayout { Spacing = 8, Children = { editor, save } }), 0, 1);
+        root.Add(resultCard, 0, 2);
+        root.Add(new HorizontalStackLayout
+        {
+            Spacing = 8,
+            Children = { Ui.Label(text["RecentEntries"], 18, true), refresh, busy }
+        }, 0, 3);
+        root.Add(recent, 0, 4);
+        Content = root;
     }
 
     protected override async void OnAppearing()

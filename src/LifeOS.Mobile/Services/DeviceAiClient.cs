@@ -2,6 +2,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using LifeOS.Application.Abstractions;
+using LifeOS.Application.Models;
+using LifeOS.Application.Services;
 using LifeOS.Domain.Enums;
 
 namespace LifeOS.Mobile.Services;
@@ -12,9 +14,9 @@ public sealed class DeviceAiClient(
     IUserPrivacySettings privacySettings,
     IClock clock,
     IDiagnosticLogger diagnostics,
-    PuterAiBridgeService freeAiBridge,
-    FreeAiQuotaService freeAiQuota) :
+    PuterAiBridgeService freeAiBridge) :
     IBrainDumpClassifier,
+    INarrativeCaptureInterpreter,
     IDailyPlanAdvisor,
     IWeeklyReviewAdvisor,
     IPersonalAssistant,
@@ -72,7 +74,7 @@ public sealed class DeviceAiClient(
 
             return new ClassificationAdvice(
                 classification,
-                Limit(result.Value.Title, 120, ShortTitle(text)),
+                NarrativeText.SafeReminderTitle(text, text, result.Value.Title),
                 LimitNullable(result.Value.Description, 800),
                 priority,
                 area,
@@ -84,6 +86,71 @@ public sealed class DeviceAiClient(
             await LogFallbackAsync("ClassifyBrainDump", ex, ct);
             SetLocal(ex.Message);
             return LocalClassify(text);
+        }
+    }
+
+    public async Task<NarrativeInterpretation> InterpretAsync(
+        NarrativeCaptureContext context,
+        string language,
+        CancellationToken ct)
+    {
+        if (!privacySettings.AiProcessingAllowed)
+        {
+            SetLocal("AI processing consent is disabled.");
+            return LocalNarrative(context, language);
+        }
+
+        try
+        {
+            var payload = JsonSerializer.Serialize(context, JsonOptions);
+            var result = await GenerateStructuredAsync<NarrativeDto>(
+                "interpret_narrative_capture",
+                """
+                You are Zistara's conservative narrative-to-plan interpreter.
+                Split the user's paragraph into every explicit event, completed action, blocked intention, unfinished intention, and repeated behavior.
+                Use the supplied existing tasks and habits to match the same real-world item. Reuse an existing id only when it is genuinely the same activity; never match merely because two items share one generic word.
+                For each event return:
+                - title: a short reminder-style title of 2 to 5 words, such as "تماس با دکتر" or "کار روی پروژه زیستارا". Improve the wording, but never invent or alter a person, place, project, product, number, or important noun.
+                - details: only useful context or the explicit reason something did not happen.
+                - sourceEvidence: an exact contiguous quote copied from the user's text. Do not paraphrase this field.
+                - targetKind: Task, Habit, Activity, or Note.
+                - state: Completed, Blocked, Pending, Deferred, Canceled, or Observed.
+                - matchedEntityId: one supplied task or habit id when the event is the same item, otherwise null.
+                - dateOffsetDays: 0 for today/tonight, 1 for tomorrow, another explicit relative day when stated, otherwise null. Never invent a date.
+                - confidence: 0 to 1.
+                Past completed actions are Completed. An intention prevented by an explicit obstacle is Blocked. A future intention not yet done is Pending. A past activity with no plan-like meaning may be Activity/Observed.
+                If the user reports a behavior that matches a daily habit or a task pattern, match and update it instead of creating a duplicate.
+                Return one JSON object with an events array only. Return JSON only.
+                """,
+                payload,
+                ct);
+
+            var events = (result.Value.Events ?? Array.Empty<NarrativeEventDto>())
+                .Where(x => !string.IsNullOrWhiteSpace(x.Title) || !string.IsNullOrWhiteSpace(x.SourceEvidence))
+                .Take(12)
+                .Select(x => new NarrativeEventAdvice(
+                    Limit(x.Title, 70, NarrativeText.BuildReminderTitle(x.SourceEvidence)),
+                    Limit(x.Details, 300, string.Empty),
+                    Limit(x.SourceEvidence, 500, context.Text),
+                    ParseEnum(x.TargetKind, NarrativeTargetKind.Note),
+                    ParseEnum(x.State, NarrativeEventState.Observed),
+                    Guid.TryParse(x.MatchedEntityId, out var matchedId) && matchedId != Guid.Empty ? matchedId : null,
+                    x.DateOffsetDays,
+                    Math.Clamp(x.Confidence, 0m, 1m)))
+                .ToArray();
+
+            if (events.Length == 0)
+            {
+                return LocalNarrative(context, language);
+            }
+
+            return new NarrativeInterpretation(events, result.Provider, true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await LogFallbackAsync("NarrativeCapture", ex, ct);
+            SetLocal(ex.Message);
+            return LocalNarrative(context, language);
         }
     }
 
@@ -183,65 +250,56 @@ public sealed class DeviceAiClient(
         string language,
         CancellationToken ct)
     {
+        var fa = language.StartsWith("fa", StringComparison.OrdinalIgnoreCase);
         if (!privacySettings.AiProcessingAllowed)
         {
             SetLocal("AI processing consent is disabled.");
-            return LocalAssistant(context, message, language);
+            return new AssistantAdvice(
+                fa
+                    ? "برای گفت‌وگوی هوشمند، اجازه پردازش AI در تنظیمات خاموش است."
+                    : "AI processing permission is disabled in settings.",
+                "Local status",
+                false,
+                string.Empty,
+                null);
         }
 
         try
         {
             var payload = JsonSerializer.Serialize(new { message, context }, JsonOptions);
-            var result = await GenerateStructuredAsync<AssistantDto>(
+            var result = await GenerateTextAsync(
                 "ask_zistara",
                 """
-                You are Zistara, a personal life assistant with strict truth rules.
-                The current time and date are exactly those supplied in context. Never estimate the clock yourself.
-                ExplicitFact, ImportedFact, and ConfirmedInference may be treated as facts.
-                ObservedPattern must be described as an observed pattern. Inference must never be stated as fact.
-                Never guess motives. For example, learning a language does not imply migration, travel, work, or study.
-                Use the supplied conversation history to understand follow-up questions. Do not answer each message as an unrelated new conversation.
-                If required information is missing, ask one focused question or provide clearly labeled alternatives.
-                Consider actual tasks, goals, habits, morning check-in, time, absence, confirmed memories, the Life Wheel self-assessment, and prior turns.
-                Life Wheel values are self-reported current satisfaction, importance, target, and focus. Use them only as stated and never silently change them.
-                Only consider daily capacity when hasCapacityLimit is true. When it is false, never mention or invent a capacity limit.
-                Do not invent exact clock slots when no availability blocks are supplied. You may suggest durations or ask the user for their free windows.
-                A proposedMemory is only a draft and will require user confirmation. Do not claim it was saved.
-                When proposedMemory is present, kind must be one of Memory, Preference, Constraint, Decision, Event, Person, Place, Skill, Topic, Organization, Activity, Habit, Game, Goal, Task, Emotion, Routine, Role, LifeArea.
-                scope must be Temporary, Working, or LongTerm. factStatus must be ExplicitFact, ImportedFact, ObservedPattern, Inference, or ConfirmedInference.
-                Return JSON only with message, evidenceSummary, and optional proposedMemory.
+                You are Zistara, a natural personal life assistant.
+                Continue the supplied conversation instead of treating every message as a new chat.
+                Answer directly in the user's language with a warm, clear, non-repetitive tone.
+                Use only facts and context supplied to you. Never invent motives, memories, diagnoses, schedules, or completed actions.
+                Distinguish recorded facts from observed patterns and unconfirmed inferences.
+                Ask at most one focused question when essential information is missing.
+                Do not return JSON, headings that look like a form, evidence fields, or a memory proposal. Return only the natural conversational reply.
                 """,
                 payload,
                 ct);
 
-            MemoryProposal? proposal = null;
-            if (result.Value.ProposedMemory is { } memory &&
-                !string.IsNullOrWhiteSpace(memory.Title) &&
-                !string.IsNullOrWhiteSpace(memory.OriginalText))
-            {
-                proposal = new MemoryProposal(
-                    Limit(memory.Title, 120, "Memory"),
-                    Limit(memory.OriginalText, 1000, message),
-                    Limit(memory.Summary, 500, memory.Title),
-                    ParseEnum(memory.Kind, MemoryKind.Memory),
-                    ParseEnum(memory.Scope, MemoryScope.Working),
-                    ParseEnum(memory.FactStatus, FactStatus.Inference),
-                    Math.Clamp(memory.Confidence, 0m, 1m),
-                    memory.ValidUntilUtc);
-            }
-
             return new AssistantAdvice(
-                Limit(result.Value.Message, 3000, string.Empty),
+                Limit(result.Text, 4000, fa ? "پاسخی دریافت نشد." : "No response was received."),
                 result.Provider,
                 true,
-                Limit(result.Value.EvidenceSummary, 1200, string.Empty),
-                proposal);
+                string.Empty,
+                null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             await LogFallbackAsync("AskZistara", ex, ct);
             SetLocal(ex.Message);
-            return LocalAssistant(context, message, language);
+            return new AssistantAdvice(
+                fa
+                    ? "گفت‌وگوی ابری زیستارا فعلاً در دسترس نیست. پیام تازه‌ای در برنامه ثبت یا تبدیل نشد؛ کمی بعد دوباره تلاش کن."
+                    : "Zistara's cloud conversation is temporarily unavailable. Nothing new was saved or converted; try again later.",
+                "AI unavailable",
+                false,
+                string.Empty,
+                null);
         }
     }
 
@@ -354,7 +412,7 @@ public sealed class DeviceAiClient(
         }
     }
 
-    private async Task<ProviderResult<T>> GenerateStructuredAsync<T>(
+    private async Task<ProviderTextResult> GenerateTextAsync(
         string operation,
         string systemPrompt,
         string payload,
@@ -369,17 +427,165 @@ public sealed class DeviceAiClient(
                 "No external AI provider is configured.");
         }
 
-        FreeAiOperation? quotaOperation = null;
-        if (configuration.Kind == AiProviderKind.ZistaraFree)
-        {
-            quotaOperation = MapQuotaOperation(operation);
-            var quota = freeAiQuota.Get(quotaOperation.Value);
-            if (quotaOperation != FreeAiOperation.ConnectionTest && quota.Remaining <= 0)
+        var startedAt = DateTimeOffset.UtcNow;
+        await diagnostics.LogAsync(
+            DiagnosticLevel.Information,
+            "AI",
+            "ProviderRequestStarted",
+            properties: new Dictionary<string, object?>
             {
-                throw new AiProviderException(
-                    "QuotaExceeded",
-                    $"Zistara Free AI daily allowance is finished for this feature. It resets tomorrow. Local features still work. ({quota.Limit}/day)");
+                ["operation"] = operation,
+                ["provider"] = configuration.Kind,
+                ["model"] = configuration.Model,
+                ["baseHost"] = SafeHost(configuration.BaseUrl),
+                ["responseMode"] = "text"
+            },
+            ct: ct);
+
+        var text = configuration.Kind switch
+        {
+            AiProviderKind.ZistaraFree => await freeAiBridge.GenerateAsync(
+                $"{systemPrompt}\n\nConversation context JSON:\n{payload}\n\nReply with natural text only.",
+                configuration.Model,
+                ct),
+            AiProviderKind.Gemini => await CallGeminiTextAsync(configuration, systemPrompt, payload, ct),
+            _ => await CallOpenAiCompatibleTextAsync(configuration, systemPrompt, payload, ct)
+        };
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            throw new AiProviderException("InvalidResponse", "The AI response was empty.");
+        }
+
+        SetConnected(configuration);
+        await diagnostics.LogAsync(
+            DiagnosticLevel.Information,
+            "AI",
+            "ProviderRequestCompleted",
+            properties: new Dictionary<string, object?>
+            {
+                ["operation"] = operation,
+                ["provider"] = configuration.Kind,
+                ["model"] = configuration.Model,
+                ["durationMs"] = (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds,
+                ["responseMode"] = "text"
+            },
+            ct: ct);
+        return new ProviderTextResult(text.Trim(), configuration.DisplayName);
+    }
+
+    private async Task<string> CallGeminiTextAsync(
+        AiProviderConfiguration configuration,
+        string systemPrompt,
+        string payload,
+        CancellationToken ct)
+    {
+        var endpoint = $"{configuration.BaseUrl.TrimEnd('/')}/models/{Uri.EscapeDataString(configuration.Model)}:generateContent";
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        request.Headers.TryAddWithoutValidation("x-goog-api-key", configuration.ApiKey);
+        request.Content = JsonContent.Create(new
+        {
+            contents = new[]
+            {
+                new
+                {
+                    role = "user",
+                    parts = new[] { new { text = $"{systemPrompt}\n\nConversation context JSON:\n{payload}" } }
+                }
+            },
+            generationConfig = new
+            {
+                temperature = 0.55
             }
+        });
+
+        using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw await CreateProviderExceptionAsync(configuration.DisplayName, response, body, ct);
+        }
+
+        using var document = JsonDocument.Parse(body);
+        if (!document.RootElement.TryGetProperty("candidates", out var candidates) ||
+            candidates.ValueKind != JsonValueKind.Array ||
+            candidates.GetArrayLength() == 0 ||
+            !candidates[0].TryGetProperty("content", out var content) ||
+            !content.TryGetProperty("parts", out var parts) ||
+            parts.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidOperationException("Gemini returned no content.");
+        }
+
+        foreach (var part in parts.EnumerateArray())
+        {
+            if (part.TryGetProperty("text", out var value) && value.ValueKind == JsonValueKind.String)
+            {
+                return value.GetString() ?? string.Empty;
+            }
+        }
+
+        throw new InvalidOperationException("Gemini returned no text.");
+    }
+
+    private async Task<string> CallOpenAiCompatibleTextAsync(
+        AiProviderConfiguration configuration,
+        string systemPrompt,
+        string payload,
+        CancellationToken ct)
+    {
+        var endpoint = $"{configuration.BaseUrl.TrimEnd('/')}/chat/completions";
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        if (!string.IsNullOrWhiteSpace(configuration.ApiKey))
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", configuration.ApiKey);
+        }
+
+        request.Content = JsonContent.Create(new
+        {
+            model = configuration.Model,
+            temperature = 0.55,
+            messages = new[]
+            {
+                new { role = "system", content = systemPrompt },
+                new { role = "user", content = payload }
+            }
+        });
+
+        using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw await CreateProviderExceptionAsync(configuration.DisplayName, response, body, ct);
+        }
+
+        using var document = JsonDocument.Parse(body);
+        if (!document.RootElement.TryGetProperty("choices", out var choices) ||
+            choices.ValueKind != JsonValueKind.Array ||
+            choices.GetArrayLength() == 0 ||
+            !choices[0].TryGetProperty("message", out var responseMessage) ||
+            !responseMessage.TryGetProperty("content", out var responseContent) ||
+            responseContent.ValueKind != JsonValueKind.String)
+        {
+            throw new InvalidOperationException("The provider returned no chat completion content.");
+        }
+
+        return responseContent.GetString() ?? string.Empty;
+    }
+
+    private async Task<ProviderResult<T>> GenerateStructuredAsync<T>(
+        string operation,
+        string systemPrompt,
+        string payload,
+        CancellationToken ct,
+        AiProviderConfiguration? explicitConfiguration = null)
+    {
+        var configuration = explicitConfiguration ?? await providerStore.LoadAsync(ct: ct);
+        if (!configuration.IsConfigured || configuration.Kind == AiProviderKind.Local)
+        {
+            throw new AiProviderException(
+                "NotConfigured",
+                "No external AI provider is configured.");
         }
 
         var startedAt = DateTimeOffset.UtcNow;
@@ -416,10 +622,6 @@ public sealed class DeviceAiClient(
             ?? throw new AiProviderException(
                 "InvalidResponse",
                 "The AI response was empty or invalid.");
-        if (quotaOperation.HasValue)
-        {
-            freeAiQuota.TryConsume(quotaOperation.Value, out _);
-        }
         SetConnected(configuration);
         await diagnostics.LogAsync(
             DiagnosticLevel.Information,
@@ -597,6 +799,147 @@ public sealed class DeviceAiClient(
         return result;
     }
 
+    private static NarrativeInterpretation LocalNarrative(
+        NarrativeCaptureContext context,
+        string language)
+    {
+        var normalized = NarrativeText.Normalize(context.Text);
+        var events = new List<NarrativeEventAdvice>();
+
+        void Add(
+            string title,
+            NarrativeTargetKind kind,
+            NarrativeEventState state,
+            string details = "",
+            int? dateOffsetDays = null)
+        {
+            var safeTitle = NarrativeText.SafeReminderTitle(context.Text, context.Text, title);
+            var matched = FindNarrativeCandidateId(safeTitle, kind, context);
+            if (events.Any(x =>
+                x.TargetKind == kind &&
+                x.State == state &&
+                NarrativeText.Similarity(x.Title, safeTitle) >= .9d))
+            {
+                return;
+            }
+
+            events.Add(new NarrativeEventAdvice(
+                safeTitle,
+                details,
+                context.Text,
+                kind,
+                state,
+                matched,
+                dateOffsetDays,
+                .72m));
+        }
+
+        var isPersian = language.StartsWith("fa", StringComparison.OrdinalIgnoreCase);
+        if (isPersian)
+        {
+            if ((normalized.Contains("سر کار", StringComparison.Ordinal) ||
+                 normalized.Contains("محل کار", StringComparison.Ordinal)) &&
+                ContainsAny(normalized, "رفتم", "بودم", "کارم تموم", "کارم تمام"))
+            {
+                Add("رفتن به محل کار", NarrativeTargetKind.Task, NarrativeEventState.Completed, dateOffsetDays: 0);
+            }
+
+            if (normalized.Contains("بستنی", StringComparison.Ordinal) &&
+                ContainsAny(normalized, "بسته بود", "بسته بودش", "نتونستم", "نشد", "نخوردم"))
+            {
+                var reason = normalized.Contains("بسته", StringComparison.Ordinal)
+                    ? "بستنی‌فروشی بسته بود"
+                    : "امکان انجامش فراهم نشد";
+                Add("بستنی خوردن", NarrativeTargetKind.Task, NarrativeEventState.Blocked, reason, 0);
+            }
+
+            if (normalized.Contains("شهربازی", StringComparison.Ordinal) &&
+                ContainsAny(normalized, "رفتم", "بودم", "رفتیم"))
+            {
+                Add("رفتن به شهربازی", NarrativeTargetKind.Activity, NarrativeEventState.Completed, dateOffsetDays: 0);
+            }
+
+            if ((normalized.Contains("زیستارا", StringComparison.Ordinal) ||
+                 normalized.Contains("پروژه", StringComparison.Ordinal)) &&
+                ContainsAny(normalized, "میخوام", "میخواهم", "می خوام", "کار کنم", "ادامه بدم", "باید"))
+            {
+                Add("کار روی پروژه زیستارا", NarrativeTargetKind.Task, NarrativeEventState.Pending, dateOffsetDays: 0);
+            }
+        }
+        else
+        {
+            if (ContainsAny(normalized, "went to work", "finished work"))
+            {
+                Add("Go to work", NarrativeTargetKind.Task, NarrativeEventState.Completed, dateOffsetDays: 0);
+            }
+            if (normalized.Contains("ice cream", StringComparison.Ordinal) &&
+                ContainsAny(normalized, "closed", "couldn't", "could not"))
+            {
+                Add("Get ice cream", NarrativeTargetKind.Task, NarrativeEventState.Blocked, "The shop was closed", 0);
+            }
+            if (normalized.Contains("amusement park", StringComparison.Ordinal) &&
+                ContainsAny(normalized, "went", "visited"))
+            {
+                Add("Visit amusement park", NarrativeTargetKind.Activity, NarrativeEventState.Completed, dateOffsetDays: 0);
+            }
+            if (normalized.Contains("zistara", StringComparison.Ordinal) &&
+                ContainsAny(normalized, "want", "will", "work on"))
+            {
+                Add("Work on Zistara", NarrativeTargetKind.Task, NarrativeEventState.Pending, dateOffsetDays: 0);
+            }
+        }
+
+        if (events.Count == 0)
+        {
+            var blocked = ContainsAny(normalized,
+                "نتونستم", "نشد", "بسته بود", "انجام نشد", "couldn't", "could not", "blocked", "closed");
+            var completed = ContainsAny(normalized,
+                "انجام دادم", "کردم", "رفتم", "خوردم", "تمام کردم", "done", "finished", "went", "completed");
+            var pending = ContainsAny(normalized,
+                "میخوام", "میخواهم", "می‌خواهم", "باید", "قرار است", "want to", "need to", "will", "should");
+            var state = blocked
+                ? NarrativeEventState.Blocked
+                : completed && !pending
+                    ? NarrativeEventState.Completed
+                    : NarrativeEventState.Pending;
+            var title = NarrativeText.BuildReminderTitle(context.Text);
+            Add(title, NarrativeTargetKind.Task, state, dateOffsetDays: NarrativeText.InferDateOffset(context.Text));
+        }
+
+        return new NarrativeInterpretation(events, "Local narrative rules", false);
+    }
+
+    private static Guid? FindNarrativeCandidateId(
+        string title,
+        NarrativeTargetKind kind,
+        NarrativeCaptureContext context)
+    {
+        var task = context.Tasks
+            .Select(x => new { x.Id, Score = NarrativeText.Similarity(title, x.Title) })
+            .Where(x => x.Score >= .48d)
+            .OrderByDescending(x => x.Score)
+            .FirstOrDefault();
+        var habit = context.Habits
+            .Select(x => new { x.Id, Score = NarrativeText.Similarity(title, x.Title) })
+            .Where(x => x.Score >= .46d)
+            .OrderByDescending(x => x.Score)
+            .FirstOrDefault();
+
+        if (kind == NarrativeTargetKind.Habit && habit is not null)
+        {
+            return habit.Id;
+        }
+        if (task is null)
+        {
+            return habit?.Id;
+        }
+        if (habit is null)
+        {
+            return task.Id;
+        }
+        return habit.Score > task.Score + .08d ? habit.Id : task.Id;
+    }
+
     private static ClassificationAdvice LocalClassify(string text)
     {
         var value = text.Trim();
@@ -621,7 +964,7 @@ public sealed class DeviceAiClient(
             ? TaskPriority.Critical
             : ContainsAny(lower, "important", "مهم") ? TaskPriority.High : TaskPriority.Medium;
         LifeArea? area = LifeAreaCatalog.InferFromText(value);
-        return new ClassificationAdvice(type, ShortTitle(value), null, priority, area, .6m, "Local rules");
+        return new ClassificationAdvice(type, NarrativeText.BuildReminderTitle(value), null, priority, area, .6m, "Local rules");
     }
 
     private static PlanningAdvice LocalPlan(PlanningContext context, string language)
@@ -875,15 +1218,6 @@ public sealed class DeviceAiClient(
                 ? uri.Host
                 : string.Empty;
 
-    private static FreeAiOperation MapQuotaOperation(string operation) => operation switch
-    {
-        "classify_brain_dump" => FreeAiOperation.QuickCapture,
-        "daily_capacity_plan" => FreeAiOperation.TodayPriorities,
-        "ask_zistara" => FreeAiOperation.AskZistara,
-        "weekly_review" => FreeAiOperation.WeeklyReview,
-        "connection_test" => FreeAiOperation.ConnectionTest,
-        _ => FreeAiOperation.TodaySummary
-    };
 
     private void SetConnected(AiProviderConfiguration configuration)
     {
@@ -977,7 +1311,6 @@ public sealed class DeviceAiClient(
     }
 
     private static bool ContainsAny(string text, params string[] values) => values.Any(text.Contains);
-    private static string ShortTitle(string text) => text.Length <= 80 ? text : $"{text[..77]}...";
     private static string Limit(string? value, int max, string fallback)
     {
         var text = string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
@@ -996,6 +1329,7 @@ public sealed class DeviceAiClient(
     }
 
     private sealed record ProviderResult<T>(T Value, string Provider);
+    private sealed record ProviderTextResult(string Text, string Provider);
     private sealed record ConnectionDto(bool Ok, string Message);
     private sealed record TodaySummaryDto(string Summary);
     private sealed record ClassificationDto(
@@ -1004,6 +1338,16 @@ public sealed class DeviceAiClient(
         string? Description,
         JsonElement Priority,
         JsonElement LifeArea,
+        decimal Confidence);
+    private sealed record NarrativeDto(IReadOnlyList<NarrativeEventDto>? Events);
+    private sealed record NarrativeEventDto(
+        string Title,
+        string Details,
+        string SourceEvidence,
+        JsonElement TargetKind,
+        JsonElement State,
+        string? MatchedEntityId,
+        int? DateOffsetDays,
         decimal Confidence);
     private sealed record PlanningDto(string Summary, IReadOnlyList<PlanningItemDto>? Items);
     private sealed record PlanningItemDto(

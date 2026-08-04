@@ -43,7 +43,7 @@ public sealed class MemoryGraphPage : ContentPage
         };
 
         var title = Ui.Label(text["LifeAtlas"], 25, true);
-        var subtitle = Ui.Secondary(text["LifeAtlasHint"], 12);
+        var subtitle = Ui.Secondary(text["LifeAtlasHint"], 12); 
         var summary = Ui.Secondary(string.Empty, 11);
         summary.SetBinding(Label.TextProperty, nameof(MemoryGraphViewModel.Summary));
 

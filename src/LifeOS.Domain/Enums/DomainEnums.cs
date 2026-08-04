@@ -1,6 +1,14 @@
 namespace LifeOS.Domain.Enums;
 
-public enum WorkItemStatus { Pending = 0, InProgress = 1, Completed = 2 }
+public enum WorkItemStatus
+{
+    Pending = 0,
+    InProgress = 1,
+    Completed = 2,
+    Blocked = 3,
+    Deferred = 4,
+    Canceled = 5
+}
 public enum TaskPriority { Low = 0, Medium = 1, High = 2, Critical = 3 }
 public enum GoalStatus { Active = 0, Paused = 1, Completed = 2 }
 public enum BrainDumpClassification

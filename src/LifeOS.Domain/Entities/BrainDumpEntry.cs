@@ -67,6 +67,37 @@ public sealed class BrainDumpEntry : Entity
         Touch(now);
     }
 
+    public void MarkNarrativeProcessed(
+        BrainDumpClassification classification,
+        decimal confidence,
+        string provider,
+        string receiptJson,
+        DateTimeOffset now)
+    {
+        Classification = classification;
+        ClassificationConfidence = Math.Clamp(confidence, 0m, 1m);
+        AiProvider = string.IsNullOrWhiteSpace(provider) ? "Local rules" : provider.Trim();
+        SuggestionJson = string.IsNullOrWhiteSpace(receiptJson) ? null : receiptJson;
+        ProcessingStatus = BrainDumpProcessingStatus.Processed;
+        ProcessedAtUtc = now;
+        CreatedEntityId = null;
+        CreatedEntityType = "NarrativeReceipt";
+        FailureMessage = null;
+        Touch(now);
+    }
+
+    public void UpdateNarrativeReceipt(string receiptJson, DateTimeOffset now)
+    {
+        if (ProcessingStatus != BrainDumpProcessingStatus.Processed ||
+            !string.Equals(CreatedEntityType, "NarrativeReceipt", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("This capture does not contain an applied narrative receipt.");
+        }
+
+        SuggestionJson = string.IsNullOrWhiteSpace(receiptJson) ? null : receiptJson;
+        Touch(now);
+    }
+
     public void MarkIgnored(DateTimeOffset now)
     {
         ProcessingStatus = BrainDumpProcessingStatus.Ignored;

@@ -2,76 +2,10 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using LifeOS.Application.Abstractions;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
-using Microsoft.Maui.Storage;
 
 namespace LifeOS.Mobile.Services;
-
-public enum FreeAiOperation
-{
-    QuickCapture = 0,
-    TodayPriorities = 1,
-    AskZistara = 2,
-    TodaySummary = 3,
-    WeeklyReview = 4,
-    ConnectionTest = 5
-}
-
-public sealed record FreeAiQuotaSnapshot(
-    FreeAiOperation Operation,
-    int Used,
-    int Limit,
-    int Remaining,
-    DateOnly Date);
-
-public sealed class FreeAiQuotaService(IClock clock)
-{
-    private const string Prefix = "free-ai.quota.v1";
-
-    public FreeAiQuotaSnapshot Get(FreeAiOperation operation)
-    {
-        var date = clock.LocalToday;
-        var limit = Limit(operation);
-        var used = Preferences.Default.Get(Key(operation, date), 0);
-        return new FreeAiQuotaSnapshot(operation, used, limit, Math.Max(0, limit - used), date);
-    }
-
-    public bool TryConsume(FreeAiOperation operation, out FreeAiQuotaSnapshot snapshot)
-    {
-        snapshot = Get(operation);
-        if (operation == FreeAiOperation.ConnectionTest)
-        {
-            return true;
-        }
-
-        if (snapshot.Remaining <= 0)
-        {
-            return false;
-        }
-
-        var used = snapshot.Used + 1;
-        Preferences.Default.Set(Key(operation, snapshot.Date), used);
-        snapshot = snapshot with { Used = used, Remaining = Math.Max(0, snapshot.Limit - used) };
-        return true;
-    }
-
-    public int Remaining(FreeAiOperation operation) => Get(operation).Remaining;
-
-    private static int Limit(FreeAiOperation operation) => operation switch
-    {
-        FreeAiOperation.QuickCapture => 10,
-        FreeAiOperation.TodayPriorities => 2,
-        FreeAiOperation.AskZistara => 3,
-        FreeAiOperation.TodaySummary => 1,
-        FreeAiOperation.WeeklyReview => 1,
-        _ => int.MaxValue
-    };
-
-    private static string Key(FreeAiOperation operation, DateOnly date) =>
-        $"{Prefix}.{date:yyyy-MM-dd}.{operation}";
-}
 
 public sealed record PuterBridgeSnapshot(
     bool BrowserReady,

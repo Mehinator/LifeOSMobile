@@ -23,21 +23,18 @@ public sealed partial class AiProviderCenterViewModel : BaseViewModel
     private readonly DeviceAiClient _aiClient;
     private readonly LocalizationService _text;
     private readonly PuterAiBridgeService _freeAiBridge;
-    private readonly FreeAiQuotaService _quota;
     private bool _loading;
 
     public AiProviderCenterViewModel(
         IAiProviderStore store,
         DeviceAiClient aiClient,
         LocalizationService text,
-        PuterAiBridgeService freeAiBridge,
-        FreeAiQuotaService quota)
+        PuterAiBridgeService freeAiBridge)
     {
         _store = store;
         _aiClient = aiClient;
         _text = text;
         _freeAiBridge = freeAiBridge;
-        _quota = quota;
         _freeAiBridge.Changed += OnFreeAiChanged;
     }
 
@@ -262,11 +259,7 @@ public sealed partial class AiProviderCenterViewModel : BaseViewModel
             : state.BrowserReady
                 ? _text["FreeAiActivationReady"]
                 : _text["FreeAiLoading"];
-        FreeAiQuotaText = string.Format(
-            _text["FreeAiQuotaFormat"],
-            _quota.Remaining(FreeAiOperation.QuickCapture),
-            _quota.Remaining(FreeAiOperation.TodayPriorities),
-            _quota.Remaining(FreeAiOperation.AskZistara));
+        FreeAiQuotaText = _text["FreeAiNoInternalLimitStatus"];
         if (IsFreeMode)
         {
             ConnectionSucceeded = state.IsAuthenticated;

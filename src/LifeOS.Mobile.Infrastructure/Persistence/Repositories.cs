@@ -16,7 +16,7 @@ public sealed class TaskRepository(LifeOsDatabase database) : ITaskRepository
 
         return rows
             .Select(x => x.ToDomain())
-            .Where(x => includeCompleted || x.Status != WorkItemStatus.Completed)
+            .Where(x => includeCompleted || (x.Status != WorkItemStatus.Completed && x.Status != WorkItemStatus.Canceled))
             .ToArray();
     }
 

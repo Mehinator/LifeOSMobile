@@ -1,30 +1,33 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LifeOS.Application.Models;
 using LifeOS.Application.Services;
-using LifeOS.Domain.Entities;
 using LifeOS.Mobile.Services;
 
 namespace LifeOS.Mobile.ViewModels;
 
+public sealed record CaptureHistoryDisplayItem(
+    Guid EntryId,
+    string RawText,
+    string TimeText,
+    string Summary,
+    string Destinations,
+    bool CanUndo);
+
 public sealed partial class BrainDumpViewModel(
-    BrainDumpService service,
-    MemoryService memoryService,
+    NarrativeCaptureService service,
     LocalizationService text,
     LifeContextService context) : BaseViewModel
 {
-    public ObservableCollection<BrainDumpEntry> RecentEntries { get; } = new();
+    public ObservableCollection<CaptureHistoryDisplayItem> RecentEntries { get; } = new();
 
     [ObservableProperty] private string _inputText = string.Empty;
     [ObservableProperty] private string _resultText = string.Empty;
     [ObservableProperty] private bool _hasResult;
-    [ObservableProperty] private bool _canSaveAsMemory;
-    [ObservableProperty] private string _memorySaveStatus = string.Empty;
-    private string _pendingMemoryText = string.Empty;
-    private string _pendingMemoryTitle = string.Empty;
 
     [RelayCommand]
-    public Task LoadAsync() => RunAsync(async () => Replace(RecentEntries, await service.GetRecentAsync()));
+    public Task LoadAsync() => RunAsync(LoadCoreAsync);
 
     [RelayCommand]
     private Task ProcessAsync() => RunAsync(async () =>
@@ -34,54 +37,78 @@ public sealed partial class BrainDumpViewModel(
             throw new InvalidOperationException(text["CaptureHint"]);
         }
 
-        var capturedText = InputText.Trim();
-        var result = await service.ProcessAsync(capturedText, text.Language);
-        var classification = result.Classification switch
-        {
-            LifeOS.Domain.Enums.BrainDumpClassification.Task => text["ClassTask"],
-            LifeOS.Domain.Enums.BrainDumpClassification.Goal => text["ClassGoal"],
-            LifeOS.Domain.Enums.BrainDumpClassification.Habit => text["ClassHabit"],
-            LifeOS.Domain.Enums.BrainDumpClassification.Memory => text["ClassMemory"],
-            LifeOS.Domain.Enums.BrainDumpClassification.Concern => text["ClassConcern"],
-            _ => text["ClassNote"]
-        };
-        var provider = string.IsNullOrWhiteSpace(result.Entry.AiProvider)
-            ? text["GeneratedLocally"]
-            : $"{text["GeneratedBy"]}: {result.Entry.AiProvider}";
-        ResultText = $"{text["Result"]}: {classification} — {result.Title}\n{provider}";
+        var result = await service.CaptureAndApplyAsync(InputText.Trim(), text.Language);
+        ResultText = result.Receipt.Summary;
         HasResult = true;
-        _pendingMemoryText = capturedText;
-        _pendingMemoryTitle = result.Title;
-        CanSaveAsMemory = result.Classification is LifeOS.Domain.Enums.BrainDumpClassification.Note or LifeOS.Domain.Enums.BrainDumpClassification.Memory;
-        MemorySaveStatus = string.Empty;
         InputText = string.Empty;
         context.MarkMeaningfulActivity();
-        Replace(RecentEntries, await service.GetRecentAsync());
+        await LoadCoreAsync();
     });
 
-
     [RelayCommand]
-    private Task SaveAsMemoryAsync() => RunAsync(async () =>
+    private Task UndoAsync(CaptureHistoryDisplayItem? item) => RunAsync(async () =>
     {
-        if (!CanSaveAsMemory || string.IsNullOrWhiteSpace(_pendingMemoryText))
+        if (item is null)
         {
             return;
         }
 
-        await memoryService.CreateExplicitAsync(
-            _pendingMemoryTitle,
-            _pendingMemoryText,
-            _pendingMemoryTitle,
-            LifeOS.Domain.Enums.MemoryKind.Memory,
-            LifeOS.Domain.Enums.MemoryScope.LongTerm,
-            LifeOS.Domain.Enums.MemorySensitivity.Private,
-            3,
-            null,
-            null);
-        CanSaveAsMemory = false;
-        MemorySaveStatus = text["CaptureSavedToMemory"];
-        context.MarkMeaningfulActivity();
+        var receipt = await service.UndoAsync(item.EntryId, text.Language);
+        ResultText = receipt.Summary;
+        HasResult = true;
+        await LoadCoreAsync();
     });
+
+    [RelayCommand]
+    private Task RefreshAsync() => LoadAsync();
+
+    private async Task LoadCoreAsync()
+    {
+        var history = await service.GetHistoryAsync(50);
+        Replace(RecentEntries, history.Select(ToDisplay));
+    }
+
+    private CaptureHistoryDisplayItem ToDisplay(CaptureHistoryItem item)
+    {
+        var receipt = item.Receipt;
+        var summary = receipt?.Summary ?? item.ProcessingStatus switch
+        {
+            LifeOS.Domain.Enums.BrainDumpProcessingStatus.Pending => text["CaptureWaitingForAnalysis"],
+            LifeOS.Domain.Enums.BrainDumpProcessingStatus.Failed => text["CaptureAnalysisUnavailable"],
+            _ => text["CaptureKeptOnly"]
+        };
+        var destinations = receipt is null
+            ? string.Empty
+            : string.Join("\n", receipt.Items.Take(6).Select(DescribeReceiptItem));
+        return new CaptureHistoryDisplayItem(
+            item.EntryId,
+            item.RawText,
+            item.CreatedAtUtc.ToLocalTime().ToString(text.IsPersian ? "yyyy/MM/dd HH:mm" : "MMM d, HH:mm"),
+            summary,
+            destinations,
+            receipt is { IsUndone: false } && receipt.Items.Any(x => x.CanUndo));
+    }
+
+    private string DescribeReceiptItem(NarrativeReceiptItem item)
+    {
+        var icon = item.Action switch
+        {
+            NarrativeReceiptAction.CompletedTask or NarrativeReceiptAction.CompletedHabit or NarrativeReceiptAction.LoggedActivity => "✓",
+            NarrativeReceiptAction.BlockedTask or NarrativeReceiptAction.SkippedHabit => "!",
+            NarrativeReceiptAction.PendingTask => "○",
+            NarrativeReceiptAction.DeferredTask => "→",
+            NarrativeReceiptAction.CanceledTask => "×",
+            NarrativeReceiptAction.DuplicateIgnored => "↺",
+            _ => "•"
+        };
+        var destination = item.EntityKind switch
+        {
+            NarrativeEntityKind.Task => text["Tasks"],
+            NarrativeEntityKind.Habit => text["Habits"],
+            _ => text["MyCaptures"]
+        };
+        return $"{icon} {item.Title} — {destination}";
+    }
 
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> source)
     {

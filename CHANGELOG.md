@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.8.1 - Narrative actions, duplicate protection, and calmer navigation
+
+- Reworked quick capture into a narrative-to-plan engine that can complete an existing task or habit, mark a blocked attempt, keep an unfinished intention open, log a completed unplanned activity, or create a new item only when needed.
+- Added semantic matching against existing tasks, today's habit outcomes, recent captures, and previously completed patterns so natural phrases update the same real-world item instead of creating repeated records.
+- Serialized capture analysis and added exact and semantic duplicate guards for back-to-back submissions; repeated completion does not grant duplicate progress or create another item.
+- Added short reminder-style titles such as `تماس با دکتر`, protected important nouns from model rewriting, and reject unsafe generated titles such as `دکتر` becoming `دکستر`.
+- Added visible capture receipts with destination, blocked reason, reschedule-to-tomorrow, cancel, and one-action undo while preserving the original narrative in My Captures.
+- Simplified primary navigation to Today, My Captures, Zistara, and My World; tasks, goals, habits, Atlas, reports, settings, and diagnostics remain available inside My World.
+- Removed all Zistara-enforced daily AI blocking. The current Puter model remains `gpt-5.4-nano`; any external allowance or availability remains controlled by Puter.
+- Changed Ask Zistara to natural text responses instead of a required structured JSON envelope so a malformed memory/evidence field no longer discards the conversation.
+- Added Blocked, Deferred, and Canceled task states to the editor and excluded canceled work from active plans, assistant context, overdue totals, and goal progress.
+- Updated MAUI version metadata to 0.3.8.1 / build 14.
+
 ## 0.3.8 - Simple Today and gentle return
 
 - Replaced the start dashboard with a calm Today workspace containing up to three important tasks, quick capture, Ask Zistara, a small growth tree, and secondary navigation.

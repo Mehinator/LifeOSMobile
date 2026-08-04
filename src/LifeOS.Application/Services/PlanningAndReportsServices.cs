@@ -27,7 +27,7 @@ public sealed class DailyPlannerService(
         var goalAreas = goalItems.ToDictionary(x => x.Id, x => x.LifeArea);
 
         var candidates = taskItems
-            .Where(x => x.Status != WorkItemStatus.Completed)
+            .Where(x => x.Status is not WorkItemStatus.Completed and not WorkItemStatus.Canceled)
             .Select(x => new PlanningTask(
                 x.Id,
                 x.Title,
@@ -49,7 +49,7 @@ public sealed class DailyPlannerService(
             .Where(x => x.Status == GoalStatus.Active)
             .Select(goal =>
             {
-                var linked = allTasks.Where(x => x.GoalId == goal.Id && !x.IsDeleted).ToArray();
+                var linked = allTasks.Where(x => x.GoalId == goal.Id && !x.IsDeleted && x.Status != WorkItemStatus.Canceled).ToArray();
                 var progress = linked.Length == 0
                     ? 0m
                     : Math.Round(linked.Count(x => x.Status == WorkItemStatus.Completed) * 100m / linked.Length, 1);
@@ -344,13 +344,13 @@ public sealed class WeeklyReviewService(ITaskRepository tasks, IGoalRepository g
         var completed = periodTasks.Count(x => x.CompletedAtUtc.HasValue &&
             x.CompletedAtUtc.Value >= fromUtc && x.CompletedAtUtc.Value < toUtc);
         var overdueTasks = periodTasks.Count(x =>
-            x.Status != WorkItemStatus.Completed && x.DueDateUtc.HasValue &&
+            x.Status is not WorkItemStatus.Completed and not WorkItemStatus.Canceled && x.DueDateUtc.HasValue &&
             x.DueDateUtc.Value < clock.UtcNow);
 
         var allTasks = await tasks.GetAllAsync(true, ct);
         var goalMetrics = (await goals.GetAllAsync(ct)).Select(goal =>
         {
-            var linked = allTasks.Where(x => x.GoalId == goal.Id && !x.IsDeleted).ToArray();
+            var linked = allTasks.Where(x => x.GoalId == goal.Id && !x.IsDeleted && x.Status != WorkItemStatus.Canceled).ToArray();
             var progress = goal.Status == GoalStatus.Completed
                 ? 100m
                 : linked.Length == 0

@@ -15,8 +15,8 @@
 
     <ApplicationTitle>Zistara</ApplicationTitle>
     <ApplicationId>com.mehranfarashahi.zistara</ApplicationId>
-    <ApplicationDisplayVersion>0.3.8</ApplicationDisplayVersion>
-    <ApplicationVersion>13</ApplicationVersion>
+    <ApplicationDisplayVersion>0.3.8.1</ApplicationDisplayVersion>
+    <ApplicationVersion>14</ApplicationVersion>
 
     <WindowsPackageType>None</WindowsPackageType>
 

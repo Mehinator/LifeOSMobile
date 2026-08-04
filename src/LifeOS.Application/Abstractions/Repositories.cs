@@ -1,3 +1,4 @@
+using LifeOS.Application.Models;
 using LifeOS.Domain.Entities;
 using LifeOS.Domain.Enums;
 
@@ -68,6 +69,10 @@ public interface IWeeklyReviewRepository { Task UpsertAsync(WeeklyReview review,
 public interface ILifeBalanceRepository { Task UpsertAsync(LifeBalanceSnapshot snapshot, CancellationToken ct); Task<LifeBalanceSnapshot?> GetLatestAsync(CancellationToken ct); }
 
 public interface IBrainDumpClassifier { Task<ClassificationAdvice> ClassifyAsync(string text, string language, CancellationToken ct); }
+public interface INarrativeCaptureInterpreter
+{
+    Task<NarrativeInterpretation> InterpretAsync(NarrativeCaptureContext context, string language, CancellationToken ct);
+}
 public interface IDailyPlanAdvisor { Task<PlanningAdvice> AdviseAsync(PlanningContext context, string language, CancellationToken ct); }
 public interface IWeeklyReviewAdvisor { Task<ReviewAdvice> AdviseAsync(ReviewContext context, string language, CancellationToken ct); }
 

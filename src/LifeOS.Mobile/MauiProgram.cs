@@ -24,7 +24,6 @@ public static class MauiProgram
         builder.Services.AddSingleton<IDiagnosticLogger, DiagnosticLogger>();
         builder.Services.AddSingleton<IClock, SystemClock>();
         builder.Services.AddSingleton<LifeContextService>();
-        builder.Services.AddSingleton<FreeAiQuotaService>();
         builder.Services.AddSingleton<PuterAiBridgeService>();
         builder.Services.AddSingleton<TodayPriorityStore>();
         builder.Services.AddSingleton<GrowthFeedbackService>();
@@ -52,6 +51,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<IAiProviderStore, AiProviderStore>();
         builder.Services.AddSingleton<DeviceAiClient>();
         builder.Services.AddSingleton<IBrainDumpClassifier>(sp => sp.GetRequiredService<DeviceAiClient>());
+        builder.Services.AddSingleton<INarrativeCaptureInterpreter>(sp => sp.GetRequiredService<DeviceAiClient>());
         builder.Services.AddSingleton<IDailyPlanAdvisor>(sp => sp.GetRequiredService<DeviceAiClient>());
         builder.Services.AddSingleton<IWeeklyReviewAdvisor>(sp => sp.GetRequiredService<DeviceAiClient>());
         builder.Services.AddSingleton<IPersonalAssistant>(sp => sp.GetRequiredService<DeviceAiClient>());
@@ -61,6 +61,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<GoalService>();
         builder.Services.AddSingleton<HabitService>();
         builder.Services.AddSingleton<BrainDumpService>();
+        builder.Services.AddSingleton<NarrativeCaptureService>();
         builder.Services.AddSingleton<DailyPlannerService>();
         builder.Services.AddSingleton<WeeklyReviewService>();
         builder.Services.AddSingleton<LifeBalanceService>();
@@ -89,6 +90,7 @@ public static class MauiProgram
         builder.Services.AddTransient<LifeWheelViewModel>();
 
         builder.Services.AddTransient<DashboardPage>();
+        builder.Services.AddTransient<WorldPage>();
         builder.Services.AddTransient<BrainDumpPage>();
         builder.Services.AddTransient<TasksPage>();
         builder.Services.AddTransient<GoalsPage>();

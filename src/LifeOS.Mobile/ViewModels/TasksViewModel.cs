@@ -62,7 +62,7 @@ public sealed partial class TasksViewModel(
         DateTimeOffset? due = UseDueDate
             ? clock.ToUtcStartOfDay(DateOnly.FromDateTime(DueDate).AddDays(1)).AddTicks(-1)
             : null;
-        var status = (WorkItemStatus)Math.Clamp(SelectedStatusIndex, 0, 2);
+        var status = (WorkItemStatus)Math.Clamp(SelectedStatusIndex, 0, 5);
         var preferred = (PreferredTimeOfDay)Math.Clamp(SelectedPreferredTimeIndex, 0, 3);
         var energy = (EnergyRequirement)Math.Clamp(SelectedEnergyIndex, 0, 2);
         var estimated = Math.Clamp(EstimatedMinutes, 1, 1440);

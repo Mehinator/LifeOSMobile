@@ -23,9 +23,18 @@ public sealed record ReturnReviewItem(
     string Title,
     string Meta);
 
+public sealed record CaptureReceiptDisplayItem(
+    Guid Id,
+    string Icon,
+    string Title,
+    string Detail,
+    NarrativeReceiptAction Action,
+    bool CanReschedule,
+    bool CanCancel);
+
 public sealed partial class DashboardViewModel(
     TaskService tasks,
-    BrainDumpService brainDump,
+    NarrativeCaptureService narrativeCapture,
     DailyPlannerService planner,
     ISpeechToTextService speech,
     TodayPriorityStore priorityStore,
@@ -35,16 +44,17 @@ public sealed partial class DashboardViewModel(
     IAiRuntimeStatus aiStatus,
     IAiProviderStore providerStore,
     LifeContextService lifeContext,
-    FreeAiQuotaService freeAiQuota,
     PuterAiBridgeService freeAiBridge,
     PersonalAssistantContextBuilder assistantContext,
     DeviceAiClient aiClient) : BaseViewModel
 {
     private bool _returnFlowHandled;
     private IReadOnlyList<TaskItem> _openTasks = Array.Empty<TaskItem>();
+    private Guid? _latestCaptureEntryId;
 
     public ObservableCollection<TodayTaskItem> ImportantTasks { get; } = new();
     public ObservableCollection<ReturnReviewItem> ReturnItems { get; } = new();
+    public ObservableCollection<CaptureReceiptDisplayItem> CaptureReceiptItems { get; } = new();
 
     [ObservableProperty] private string _welcomeMessage = string.Empty;
     [ObservableProperty] private string _todayDate = string.Empty;
@@ -55,10 +65,6 @@ public sealed partial class DashboardViewModel(
     [ObservableProperty] private bool _canUseVoice;
     [ObservableProperty] private bool _hasImportantTasks;
     [ObservableProperty] private bool _showWelcomeBack;
-    [ObservableProperty] private QuickCaptureSuggestion? _pendingSuggestion;
-    [ObservableProperty] private bool _hasPendingSuggestion;
-    [ObservableProperty] private string _suggestionTypeText = string.Empty;
-    [ObservableProperty] private string _suggestionStatus = string.Empty;
     [ObservableProperty] private double _treeProgress = .08;
     [ObservableProperty] private string _treeStatus = string.Empty;
     [ObservableProperty] private int _treePulseToken;
@@ -66,6 +72,9 @@ public sealed partial class DashboardViewModel(
     [ObservableProperty] private bool _showFreeAiActivation;
     [ObservableProperty] private string _todaySummary = string.Empty;
     [ObservableProperty] private bool _hasTodaySummary;
+    [ObservableProperty] private string _captureReceiptSummary = string.Empty;
+    [ObservableProperty] private bool _hasCaptureReceipt;
+    [ObservableProperty] private bool _canUndoCaptureReceipt;
 
     [RelayCommand]
     public Task LoadAsync() => RunAsync(LoadCoreAsync);
@@ -87,10 +96,14 @@ public sealed partial class DashboardViewModel(
             throw new InvalidOperationException(text["QuickCaptureRequired"]);
         }
 
-        var entry = await brainDump.CaptureAsync(value);
+        var entry = await narrativeCapture.CaptureAsync(value);
+        _latestCaptureEntryId = entry.Id;
         QuickCaptureText = string.Empty;
-        CaptureStatus = text["QuickCaptureSaved"];
-        SuggestionStatus = string.Empty;
+        CaptureStatus = text["SavedInMyCaptures"];
+        CaptureReceiptItems.Clear();
+        CaptureReceiptSummary = string.Empty;
+        HasCaptureReceipt = false;
+        CanUndoCaptureReceipt = false;
         lifeContext.MarkMeaningfulActivity();
 
         _ = AnalyzeCaptureSafelyAsync(entry.Id);
@@ -118,44 +131,48 @@ public sealed partial class DashboardViewModel(
     });
 
     [RelayCommand]
-    private Task AcceptSuggestionAsync() => RunAsync(async () =>
+    private Task RescheduleReceiptTomorrowAsync(CaptureReceiptDisplayItem? item) => RunAsync(async () =>
     {
-        if (PendingSuggestion is null)
+        if (item is null || !_latestCaptureEntryId.HasValue)
         {
             return;
         }
 
-        await brainDump.AcceptSuggestionAsync(PendingSuggestion.EntryId);
-        SuggestionStatus = text["SuggestionAccepted"];
-        PendingSuggestion = null;
+        var receipt = await narrativeCapture.RescheduleTomorrowAsync(
+            _latestCaptureEntryId.Value,
+            item.Id,
+            text.Language);
+        ApplyReceipt(receipt);
         await LoadTasksAsync();
     });
 
     [RelayCommand]
-    public Task AcceptSuggestionAsAsync(BrainDumpClassification classification) => RunAsync(async () =>
+    private Task CancelReceiptItemAsync(CaptureReceiptDisplayItem? item) => RunAsync(async () =>
     {
-        if (PendingSuggestion is null)
+        if (item is null || !_latestCaptureEntryId.HasValue)
         {
             return;
         }
 
-        await brainDump.AcceptSuggestionAsync(PendingSuggestion.EntryId, classification);
-        SuggestionStatus = text["SuggestionChangedAndAccepted"];
-        PendingSuggestion = null;
+        var receipt = await narrativeCapture.CancelItemAsync(
+            _latestCaptureEntryId.Value,
+            item.Id,
+            text.Language);
+        ApplyReceipt(receipt);
         await LoadTasksAsync();
     });
 
     [RelayCommand]
-    private Task IgnoreSuggestionAsync() => RunAsync(async () =>
+    private Task UndoCaptureReceiptAsync() => RunAsync(async () =>
     {
-        if (PendingSuggestion is null)
+        if (!_latestCaptureEntryId.HasValue)
         {
             return;
         }
 
-        await brainDump.IgnoreSuggestionAsync(PendingSuggestion.EntryId);
-        SuggestionStatus = text["SuggestionIgnored"];
-        PendingSuggestion = null;
+        var receipt = await narrativeCapture.UndoAsync(_latestCaptureEntryId.Value, text.Language);
+        ApplyReceipt(receipt);
+        await LoadTasksAsync();
     });
 
     [RelayCommand]
@@ -261,7 +278,7 @@ public sealed partial class DashboardViewModel(
         var provider = await providerStore.LoadAsync();
         var runtime = aiStatus.Current;
         AiStatusText = provider.Kind == AiProviderKind.ZistaraFree
-            ? string.Format(text["FreeAiTodayStatus"], freeAiQuota.Remaining(FreeAiOperation.QuickCapture))
+            ? text["FreeAiNoInternalLimitStatus"]
             : runtime.IsAiConnected
                 ? $"{runtime.ProviderName} / {runtime.Model}"
                 : text["LocalFallback"];
@@ -271,15 +288,12 @@ public sealed partial class DashboardViewModel(
         await LoadTasksAsync();
         UpdateReturnFlow(context.DaysSinceLastVisit);
         UpdateTree();
-
-        var pending = await brainDump.GetPendingSuggestionsAsync(1);
-        PendingSuggestion = pending.FirstOrDefault();
     }
 
     private async Task LoadTasksAsync(HashSet<Guid>? aiSuggestedIds = null)
     {
         _openTasks = (await tasks.GetAllAsync(false))
-            .Where(x => x.Status != WorkItemStatus.Completed)
+            .Where(x => x.Status is not WorkItemStatus.Completed and not WorkItemStatus.Canceled)
             .ToArray();
 
         var selectedIds = priorityStore.Get();
@@ -315,7 +329,8 @@ public sealed partial class DashboardViewModel(
 
     private IEnumerable<TaskItem> SelectDefaultTasks(IEnumerable<TaskItem> values) =>
         values
-            .OrderByDescending(IsDueTodayOrEarlier)
+            .OrderByDescending(x => x.Status == WorkItemStatus.Blocked)
+            .ThenByDescending(IsDueTodayOrEarlier)
             .ThenByDescending(x => x.Priority)
             .ThenBy(x => x.DueDateUtc ?? DateTimeOffset.MaxValue)
             .ThenBy(x => x.SortOrder)
@@ -334,7 +349,20 @@ public sealed partial class DashboardViewModel(
 
     private string BuildTaskMeta(TaskItem item)
     {
-        var parts = new List<string> { PriorityTitle(item.Priority) };
+        var parts = new List<string>();
+        if (item.Status == WorkItemStatus.Blocked)
+        {
+            parts.Add(text["Blocked"]);
+        }
+        else if (item.Status == WorkItemStatus.Deferred)
+        {
+            parts.Add(text["Deferred"]);
+        }
+        else
+        {
+            parts.Add(PriorityTitle(item.Priority));
+        }
+
         if (item.DueDateUtc.HasValue)
         {
             var due = DateOnly.FromDateTime(clock.ToLocal(item.DueDateUtc.Value).DateTime);
@@ -381,17 +409,13 @@ public sealed partial class DashboardViewModel(
     {
         try
         {
-            var suggestion = await brainDump.AnalyzeAsync(entryId, text.Language);
-            await MainThread.InvokeOnMainThreadAsync(() =>
+            var result = await narrativeCapture.AnalyzeAndApplyAsync(entryId, text.Language);
+            await MainThread.InvokeOnMainThreadAsync(async () =>
             {
-                if (suggestion is null)
-                {
-                    CaptureStatus = text["QuickCaptureSavedAiUnavailable"];
-                    return;
-                }
-
-                PendingSuggestion = suggestion;
-                CaptureStatus = text["QuickCaptureSavedWithSuggestion"];
+                _latestCaptureEntryId = entryId;
+                ApplyReceipt(result.Receipt);
+                CaptureStatus = text["CaptureAnalyzedAndApplied"];
+                await LoadTasksAsync();
             });
         }
         catch (Exception ex)
@@ -399,12 +423,43 @@ public sealed partial class DashboardViewModel(
             AppDiagnostics.Write(
                 DiagnosticLevel.Warning,
                 "QuickCapture",
-                "BackgroundAnalysisFailed",
+                "NarrativeAnalysisFailed",
                 ex.Message,
                 exception: ex);
             await MainThread.InvokeOnMainThreadAsync(() =>
                 CaptureStatus = text["QuickCaptureSavedAiUnavailable"]);
         }
+    }
+
+    private void ApplyReceipt(NarrativeCaptureReceipt receipt)
+    {
+        CaptureReceiptSummary = receipt.Summary;
+        Replace(CaptureReceiptItems, receipt.Items.Select(ToDisplayItem));
+        HasCaptureReceipt = CaptureReceiptItems.Count > 0;
+        CanUndoCaptureReceipt = !receipt.IsUndone && receipt.Items.Any(x => x.CanUndo);
+    }
+
+    private CaptureReceiptDisplayItem ToDisplayItem(NarrativeReceiptItem item)
+    {
+        var icon = item.Action switch
+        {
+            NarrativeReceiptAction.CompletedTask or NarrativeReceiptAction.CompletedHabit or NarrativeReceiptAction.LoggedActivity => "✓",
+            NarrativeReceiptAction.BlockedTask or NarrativeReceiptAction.SkippedHabit => "!",
+            NarrativeReceiptAction.PendingTask => "○",
+            NarrativeReceiptAction.DeferredTask => "→",
+            NarrativeReceiptAction.CanceledTask => "×",
+            NarrativeReceiptAction.DuplicateIgnored => "↺",
+            _ => "•"
+        };
+        return new CaptureReceiptDisplayItem(
+            item.Id,
+            icon,
+            item.Title,
+            item.Detail,
+            item.Action,
+            item.CanReschedule,
+            item.EntityKind == NarrativeEntityKind.Task &&
+            item.Action is (NarrativeReceiptAction.BlockedTask or NarrativeReceiptAction.PendingTask or NarrativeReceiptAction.DeferredTask));
     }
 
     private void UpdateTree()
@@ -414,22 +469,6 @@ public sealed partial class DashboardViewModel(
             ? text["TreeFirstStep"]
             : string.Format(text["TreeGrowthFormat"], growth.Points);
     }
-
-    partial void OnPendingSuggestionChanged(QuickCaptureSuggestion? value)
-    {
-        HasPendingSuggestion = value is not null;
-        SuggestionTypeText = value is null ? string.Empty : ClassificationTitle(value.Classification);
-    }
-
-    private string ClassificationTitle(BrainDumpClassification value) => value switch
-    {
-        BrainDumpClassification.Task => text["ClassTask"],
-        BrainDumpClassification.Goal => text["ClassGoal"],
-        BrainDumpClassification.Habit => text["ClassHabit"],
-        BrainDumpClassification.Memory => text["ClassMemory"],
-        BrainDumpClassification.Concern => text["ClassConcern"],
-        _ => text["ClassNote"]
-    };
 
     private string PriorityTitle(TaskPriority value) => value switch
     {

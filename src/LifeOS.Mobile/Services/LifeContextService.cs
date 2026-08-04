@@ -121,7 +121,7 @@ public sealed class PersonalAssistantContextBuilder(
     {
         var snapshot = context.GetSnapshot();
         var taskItems = (await tasks.GetAllAsync(false, ct))
-            .Where(x => x.Status != WorkItemStatus.Completed)
+            .Where(x => x.Status is not WorkItemStatus.Completed and not WorkItemStatus.Canceled)
             .OrderByDescending(x => x.Priority)
             .Take(20)
             .Select(x => new AssistantTask(x.Id, x.Title, x.Priority, x.DueDateUtc, x.EstimatedMinutes))

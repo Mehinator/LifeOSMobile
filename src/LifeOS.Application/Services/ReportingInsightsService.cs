@@ -47,7 +47,7 @@ public sealed class ReportingInsightsService(
             x.CompletedAtUtc.Value < toUtc);
         var overdue = allTasks.Count(x =>
             !x.IsDeleted &&
-            x.Status != WorkItemStatus.Completed &&
+            x.Status is not WorkItemStatus.Completed and not WorkItemStatus.Canceled &&
             x.DueDateUtc.HasValue &&
             x.DueDateUtc.Value < toUtc);
 
@@ -68,7 +68,7 @@ public sealed class ReportingInsightsService(
         var goalParts = new List<string>();
         foreach (var goal in goalItems.Where(x => !x.IsDeleted && x.Status != GoalStatus.Paused))
         {
-            var linked = allTasks.Where(x => x.GoalId == goal.Id && !x.IsDeleted).ToArray();
+            var linked = allTasks.Where(x => x.GoalId == goal.Id && !x.IsDeleted && x.Status != WorkItemStatus.Canceled).ToArray();
             var progress = goal.Status == GoalStatus.Completed
                 ? 100m
                 : linked.Length == 0
@@ -86,7 +86,7 @@ public sealed class ReportingInsightsService(
             .OrderByDescending(x => x.IsFocus)
             .ThenByDescending(x => Math.Max(0, x.Target - x.Satisfaction) * Math.Max(1, x.Importance))
             .FirstOrDefault();
-        var openTasks = allTasks.Where(x => !x.IsDeleted && x.Status != WorkItemStatus.Completed).ToArray();
+        var openTasks = allTasks.Where(x => !x.IsDeleted && x.Status is not WorkItemStatus.Completed and not WorkItemStatus.Canceled).ToArray();
         var suggestions = BuildSuggestions(
             period,
             fa,

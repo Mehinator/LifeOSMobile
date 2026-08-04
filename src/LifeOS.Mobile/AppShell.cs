@@ -8,6 +8,7 @@ internal static class AppRoutes
 {
     public const string Dashboard = "dashboard";
     public const string AskZistara = "ask-zistara";
+    public const string World = "world";
     public const string BrainDump = "brain-dump";
     public const string Tasks = "tasks";
     public const string Goals = "goals";
@@ -40,21 +41,23 @@ public sealed class AppShell : Shell
         FlyoutFooter = CreateFooter(text, freeAiBridge);
 
         AddNavigationItem(AppRoutes.Dashboard, text["Today"], services.GetRequiredService<DashboardPage>());
-        AddNavigationItem(AppRoutes.LifeWheel, text["LifeWheel"], services.GetRequiredService<LifeWheelPage>());
-        AddNavigationItem(AppRoutes.AskZistara, text["AskZistara"], services.GetRequiredService<AskZistaraPage>());
-        AddNavigationItem(AppRoutes.BrainDump, text["BrainDump"], services.GetRequiredService<BrainDumpPage>());
-        AddNavigationItem(AppRoutes.Tasks, text["Tasks"], services.GetRequiredService<TasksPage>());
-        AddNavigationItem(AppRoutes.Goals, text["Goals"], services.GetRequiredService<GoalsPage>());
-        AddNavigationItem(AppRoutes.Habits, text["Habits"], services.GetRequiredService<HabitsPage>());
-        AddNavigationItem(AppRoutes.HabitCoach, text["HabitCoach"], services.GetRequiredService<HabitCoachPage>());
-        AddNavigationItem(AppRoutes.Memory, text["Memory"], services.GetRequiredService<MemoryPage>());
-        AddNavigationItem(AppRoutes.LifeGraph, text["LifeGraph"], services.GetRequiredService<MemoryGraphPage>());
-        AddNavigationItem(AppRoutes.Reports, text["Reports"], services.GetRequiredService<ReportsPage>());
-        AddNavigationItem(AppRoutes.AiProviders, text["AiProviderCenter"], services.GetRequiredService<AiProviderCenterPage>());
-        AddNavigationItem(AppRoutes.Settings, text["Settings"], services.GetRequiredService<SettingsPage>());
-        AddNavigationItem(AppRoutes.Diagnostics, text["Diagnostics"], services.GetRequiredService<DiagnosticsPage>());
-        AddNavigationItem(AppRoutes.Help, text["HelpAndGuide"], services.GetRequiredService<HelpPage>());
-        AddNavigationItem(AppRoutes.About, text["About"], services.GetRequiredService<AboutPage>());
+        AddNavigationItem(AppRoutes.BrainDump, text["MyCaptures"], services.GetRequiredService<BrainDumpPage>());
+        AddNavigationItem(AppRoutes.AskZistara, text["Zistara"], services.GetRequiredService<AskZistaraPage>());
+        AddNavigationItem(AppRoutes.World, text["MyWorld"], services.GetRequiredService<WorldPage>());
+
+        AddNavigationItem(AppRoutes.Tasks, text["Tasks"], services.GetRequiredService<TasksPage>(), false);
+        AddNavigationItem(AppRoutes.Goals, text["Goals"], services.GetRequiredService<GoalsPage>(), false);
+        AddNavigationItem(AppRoutes.Habits, text["Habits"], services.GetRequiredService<HabitsPage>(), false);
+        AddNavigationItem(AppRoutes.HabitCoach, text["HabitCoach"], services.GetRequiredService<HabitCoachPage>(), false);
+        AddNavigationItem(AppRoutes.Memory, text["Memory"], services.GetRequiredService<MemoryPage>(), false);
+        AddNavigationItem(AppRoutes.LifeGraph, text["LifeGraph"], services.GetRequiredService<MemoryGraphPage>(), false);
+        AddNavigationItem(AppRoutes.LifeWheel, text["LifeWheel"], services.GetRequiredService<LifeWheelPage>(), false);
+        AddNavigationItem(AppRoutes.Reports, text["Reports"], services.GetRequiredService<ReportsPage>(), false);
+        AddNavigationItem(AppRoutes.AiProviders, text["AiProviderCenter"], services.GetRequiredService<AiProviderCenterPage>(), false);
+        AddNavigationItem(AppRoutes.Settings, text["Settings"], services.GetRequiredService<SettingsPage>(), false);
+        AddNavigationItem(AppRoutes.Diagnostics, text["Diagnostics"], services.GetRequiredService<DiagnosticsPage>(), false);
+        AddNavigationItem(AppRoutes.Help, text["HelpAndGuide"], services.GetRequiredService<HelpPage>(), false);
+        AddNavigationItem(AppRoutes.About, text["About"], services.GetRequiredService<AboutPage>(), false);
 
         SetNavBarIsVisible(this, true);
 
@@ -78,7 +81,7 @@ public sealed class AppShell : Shell
         }
     }
 
-    private void AddNavigationItem(string route, string title, Page page)
+    private void AddNavigationItem(string route, string title, Page page, bool visible = true)
     {
         var shellContent = new ShellContent
         {
@@ -94,6 +97,7 @@ public sealed class AppShell : Shell
             Items = { shellContent }
         };
 
+        Shell.SetFlyoutItemIsVisible(item, visible);
         _navigationItems.Add(route, item);
         Items.Add(item);
     }
