@@ -1,0 +1,15 @@
+name = "zistara-ai"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[ai]
+binding = "AI"
+
+# Create once with: npx wrangler kv namespace create QUOTA
+# then paste the returned id below.
+[[kv_namespaces]]
+binding = "QUOTA"
+id = "90b831088c8e4ac5b9121f3c2054329c"
+
+[vars]
+DAILY_LIMIT_PER_INSTALL = "60"

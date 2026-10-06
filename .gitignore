@@ -20,3 +20,5 @@ secrets.json
 *.pfx
 *.keystore
 *.jks
+.wrangler/
+node_modules/
