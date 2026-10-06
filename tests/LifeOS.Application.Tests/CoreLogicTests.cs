@@ -289,4 +289,33 @@ public sealed class NarrativeTextTests
 
         Assert.True(score >= .8d);
     }
+
+    [Fact]
+    public void Ai_evidence_must_come_from_original_text()
+    {
+        Assert.True(NarrativeText.HasExactEvidence(
+            "فردا باید با دکتر تماس بگیرم و وقت بگیرم",
+            "با دکتر تماس بگیرم"));
+        Assert.False(NarrativeText.HasExactEvidence(
+            "فردا باید با دکتر تماس بگیرم و وقت بگیرم",
+            "جلسه با مدیر"));
+    }
+
+    [Fact]
+    public void Completion_state_requires_completion_evidence()
+    {
+        Assert.True(NarrativeText.IsStateSupported(
+            "امروز رفتم سر کار",
+            LifeOS.Application.Models.NarrativeEventState.Completed));
+        Assert.False(NarrativeText.IsStateSupported(
+            "فردا میخوام برم سر کار",
+            LifeOS.Application.Models.NarrativeEventState.Completed));
+    }
+
+    [Fact]
+    public void Habit_requires_repetition_evidence()
+    {
+        Assert.True(NarrativeText.IsHabitSupported("هر شب ده دقیقه کتاب بخونم"));
+        Assert.False(NarrativeText.IsHabitSupported("امشب ده دقیقه کتاب بخونم"));
+    }
 }

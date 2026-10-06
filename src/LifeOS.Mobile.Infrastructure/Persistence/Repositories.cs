@@ -264,6 +264,38 @@ public sealed class BrainDumpRepository(LifeOsDatabase database) : IBrainDumpRep
             .ToListAsync();
         return rows.Select(x => x.ToDomain()).ToArray();
     }
+
+    public async Task SoftDeleteAsync(Guid id, DateTimeOffset now, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var row = await connection.FindAsync<BrainDumpRecord>(id.ToString("D"));
+        if (row is null || row.DeletedAtUtcMs.HasValue)
+        {
+            return;
+        }
+
+        row.DeletedAtUtcMs = now.ToUnixTimeMilliseconds();
+        row.UpdatedAtUtcMs = now.ToUnixTimeMilliseconds();
+        await connection.UpdateAsync(row);
+    }
+
+    public async Task SoftDeleteAllAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var rows = await connection.Table<BrainDumpRecord>()
+            .Where(x => x.DeletedAtUtcMs == null)
+            .ToListAsync();
+        var timestamp = now.ToUnixTimeMilliseconds();
+        foreach (var row in rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            row.DeletedAtUtcMs = timestamp;
+            row.UpdatedAtUtcMs = timestamp;
+            await connection.UpdateAsync(row);
+        }
+    }
 }
 
 public sealed class NoteRepository(LifeOsDatabase database) : INoteRepository
@@ -433,6 +465,19 @@ public sealed class MemoryRepository(LifeOsDatabase database) : IMemoryRepositor
         ct.ThrowIfCancellationRequested();
         var row = await connection.FindAsync<MemoryNodeRecord>(id.ToString("D"));
         return row is null || row.DeletedAtUtcMs.HasValue ? null : row.ToDomain();
+    }
+
+    public async Task<IReadOnlySet<Guid>> GetDeletedNodeIdsAsync(CancellationToken ct)
+    {
+        var connection = await database.GetConnectionAsync();
+        ct.ThrowIfCancellationRequested();
+        var rows = await connection.Table<MemoryNodeRecord>()
+            .Where(x => x.DeletedAtUtcMs != null)
+            .ToListAsync();
+        return rows
+            .Select(x => Guid.TryParse(x.Id, out var id) ? id : Guid.Empty)
+            .Where(x => x != Guid.Empty)
+            .ToHashSet();
     }
 
     public async Task UpsertNodeAsync(MemoryNode node, CancellationToken ct)

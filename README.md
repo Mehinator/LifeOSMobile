@@ -1,6 +1,6 @@
 # Zistara — Your Personal Life OS
 
-> **Alpha 1 / version 0.3.8.1**
+> **Alpha 1 / version 0.3.8.2**
 > Created by **Mehran Farashahi — مهران فراشاهی**
 
 Zistara is a local-first personal life system built with .NET MAUI, Clean Architecture, MVVM, SQLite, and replaceable AI providers. It is designed around three trust rules:
@@ -11,20 +11,19 @@ Zistara is a local-first personal life system built with .NET MAUI, Clean Archit
 
 This repository keeps the established technical namespaces (`LifeOS.*`) while the product name displayed to users is **Zistara**.
 
-## Version 0.3.8.1 focus
+## Version 0.3.8.2 focus
 
-- Natural sentence or paragraph capture matched against existing tasks, habits, and recent personal patterns
-- Automatic completion of an existing task or today's habit outcome when the user explicitly reports doing it
-- A distinct `Blocked` outcome with an optional move-to-tomorrow action when an intended activity did not happen
-- Future intentions remain open, while completed unplanned activities can remain narrative events without becoming mandatory tasks
-- Back-to-back semantic duplicate detection that merges new details or status into the same real-world item
-- Short reminder-style titles such as `Call the doctor`, with protected important nouns so unsafe AI rewrites are rejected
-- A visible receipt showing every destination and change, with reschedule, cancel, and one-action undo
-- Four primary destinations: **Today, My Captures, Zistara, My World**
-- Natural Ask Zistara replies without a required JSON envelope or fake repetitive fallback conversation
-- No Zistara-enforced daily AI limits; the current Puter model remains `gpt-5.4-nano`
+- **Zistara Free AI — Beta** now uses the replaceable `hy3-free` test backend through an OpenAI-compatible OpenCode Zen endpoint; normal users do not need an API key.
+- Personal API providers remain available as an advanced/BYOK path.
+- Connection testing verifies both structured JSON and natural-text requests; Ask Zistara never substitutes a fake conversational fallback when the provider fails.
+- Actionable Ask Zistara messages can also flow into the narrative capture engine and show an undoable receipt.
+- AI-generated narrative mutations require evidence from the user's own text, state consistency, title-anchor protection, and explicit repetition evidence before creating a Habit.
+- Ask Zistara limits cloud context to four recent turns plus only locally matched life data relevant to the current message.
+- **My Captures** can delete one capture or clear all capture records without deleting tasks/habits already created from them.
+- Secondary pages expose a real back action for the Windows/Android navigation flow.
+- Legacy null capture receipts and the 0.3.8.1 Habit-sort compile issue are included in this source.
 
-> Zistara no longer applies an internal daily AI cap. Cloud access still depends on Puter's own allowance, availability, and policy, so external unlimited use is not guaranteed. Core local features continue to work without AI.
+> The free model is a replaceable beta dependency. Zistara imposes no internal daily quota, but external availability and provider policy can change. Core local features continue to work without AI.
 
 ## What Alpha 1 contains
 
@@ -57,7 +56,7 @@ Alpha 1 is a **single-person, local-device product foundation**. It does not yet
 - account registration or cloud sync;
 - shared/family workspaces;
 - calendar integration or exact free-time blocks;
-- Zistara Pro AI and billing (future contract only; no purchase UI in 0.3.8.1);
+- Zistara Pro AI and billing (future contract only; no purchase UI in 0.3.8.2);
 - payments, crypto checkout, Coach Pack sales, or marketplace;
 - community analytics;
 - English/Fitness Coach Packs;

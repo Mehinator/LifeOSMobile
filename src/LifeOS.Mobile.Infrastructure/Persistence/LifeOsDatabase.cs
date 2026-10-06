@@ -4,7 +4,7 @@ namespace LifeOS.Mobile.Infrastructure.Persistence;
 
 public sealed class LifeOsDatabase : IDisposable
 {
-    private const int CurrentSchemaVersion = 9;
+    private const int CurrentSchemaVersion = 10;
     private readonly SQLiteAsyncConnection _connection;
     private readonly string _databasePath;
     private readonly SemaphoreSlim _initializationLock = new(1, 1);
@@ -96,6 +96,7 @@ public sealed class LifeOsDatabase : IDisposable
         await AddColumnIfMissingAsync("Tasks", "CanBeSplit", "INTEGER NOT NULL DEFAULT 1");
         await AddColumnIfMissingAsync("Tasks", "PreferredTimeOfDay", "INTEGER NOT NULL DEFAULT 0");
         await AddColumnIfMissingAsync("Tasks", "RequiredEnergy", "INTEGER NOT NULL DEFAULT 1");
+        await AddColumnIfMissingAsync("Tasks", "ScheduledStartUtcMs", "INTEGER NULL");
         await AddColumnIfMissingAsync("DailyPlans", "ProviderName", "TEXT NOT NULL DEFAULT ''");
         await AddColumnIfMissingAsync("DailyPlanItems", "PlannedMinutes", "INTEGER NOT NULL DEFAULT 0");
         await AddColumnIfMissingAsync("WeeklyReviews", "ProviderName", "TEXT NOT NULL DEFAULT ''");

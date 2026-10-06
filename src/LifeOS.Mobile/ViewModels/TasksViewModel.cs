@@ -26,6 +26,8 @@ public sealed partial class TasksViewModel(
     [ObservableProperty] private GoalChoice? _selectedGoal;
     [ObservableProperty] private bool _useDueDate;
     [ObservableProperty] private DateTime _dueDate = clock.LocalToday.ToDateTime(TimeOnly.MinValue);
+    [ObservableProperty] private bool _useStartTime;
+    [ObservableProperty] private TimeSpan _startTime = new(9, 0, 0);
     [ObservableProperty] private bool _showCompleted;
     [ObservableProperty] private int _estimatedMinutes = 30;
     [ObservableProperty] private int _minimumSessionMinutes = 10;
@@ -36,6 +38,17 @@ public sealed partial class TasksViewModel(
     [ObservableProperty] private bool _isEditorVisible;
 
     public bool IsEditing => EditingId.HasValue;
+
+    // A start time only makes sense on a day, so choosing a time also turns the due date on.
+    partial void OnUseStartTimeChanged(bool value)
+    {
+        if (value)
+        {
+            UseDueDate = true;
+        }
+    }
+
+    public string FormatTime(DateTimeOffset utc) => LocalDayTime.LocalTime(clock, utc).ToString("HH:mm");
 
     [RelayCommand]
     public Task LoadAsync() => RunAsync(async () =>
@@ -68,8 +81,13 @@ public sealed partial class TasksViewModel(
         var estimated = Math.Clamp(EstimatedMinutes, 1, 1440);
         var minimum = Math.Clamp(MinimumSessionMinutes, 1, estimated);
 
+        var day = UseDueDate ? DateOnly.FromDateTime(DueDate) : (DateOnly?)null;
+        TimeOnly? startTime = day.HasValue && UseStartTime ? TimeOnly.FromTimeSpan(StartTime) : null;
+        Guid savedId;
+
         if (EditingId.HasValue)
         {
+            savedId = EditingId.Value;
             await service.UpdateAsync(
                 EditingId.Value,
                 EditorTitle,
@@ -87,7 +105,7 @@ public sealed partial class TasksViewModel(
         }
         else
         {
-            await service.CreateAsync(
+            var created = await service.CreateAsync(
                 EditorTitle,
                 priority,
                 due,
@@ -100,7 +118,10 @@ public sealed partial class TasksViewModel(
                 minimum,
                 preferred,
                 energy);
+            savedId = created.Id;
         }
+
+        await service.ScheduleAsync(savedId, day, startTime);
 
         ClearEditor();
         IsEditorVisible = false;
@@ -120,6 +141,10 @@ public sealed partial class TasksViewModel(
         DueDate = item.DueDateUtc.HasValue
             ? clock.ToLocal(item.DueDateUtc.Value).Date
             : LocalDate();
+        UseStartTime = item.ScheduledStartUtc.HasValue;
+        StartTime = item.ScheduledStartUtc.HasValue
+            ? LocalDayTime.LocalTime(clock, item.ScheduledStartUtc.Value).ToTimeSpan()
+            : new TimeSpan(9, 0, 0);
         EstimatedMinutes = item.EstimatedMinutes;
         MinimumSessionMinutes = item.MinimumSessionMinutes;
         CanBeSplit = item.CanBeSplit;
@@ -175,6 +200,8 @@ public sealed partial class TasksViewModel(
         SelectedStatusIndex = 0;
         SelectedAreaIndex = 0;
         UseDueDate = false;
+        UseStartTime = false;
+        StartTime = new TimeSpan(9, 0, 0);
         DueDate = LocalDate();
         SelectedGoal = GoalChoices.FirstOrDefault();
         EstimatedMinutes = 30;

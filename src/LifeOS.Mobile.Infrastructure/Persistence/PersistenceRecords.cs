@@ -27,6 +27,7 @@ public sealed class TaskRecord : RecordBase
     public bool CanBeSplit { get; set; } = true;
     public int PreferredTimeOfDay { get; set; }
     public int RequiredEnergy { get; set; } = 1;
+    public long? ScheduledStartUtcMs { get; set; }
 }
 
 [Table("Goals")]

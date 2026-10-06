@@ -40,6 +40,12 @@ public sealed class TaskItem : Entity
     public Guid? GoalId { get; private set; }
     public LifeArea? LifeArea { get; private set; }
     public DateTimeOffset? CompletedAtUtc { get; private set; }
+
+    /// <summary>
+    /// Exact start instant chosen by the user (for example 09:00 local time). Null means the task has no fixed time.
+    /// Reminders are scheduled from this value.
+    /// </summary>
+    public DateTimeOffset? ScheduledStartUtc { get; private set; }
     public int SortOrder { get; private set; }
     public int EstimatedMinutes { get; private set; } = 30;
     public int MinimumSessionMinutes { get; private set; } = 10;
@@ -65,6 +71,10 @@ public sealed class TaskItem : Entity
         Description = Normalize(description);
         Priority = priority;
         DueDateUtc = dueDateUtc;
+        if (!dueDateUtc.HasValue)
+        {
+            ScheduledStartUtc = null;
+        }
         GoalId = goalId;
         LifeArea = lifeArea;
         SetPlanningMetadata(
@@ -86,6 +96,17 @@ public sealed class TaskItem : Entity
     public void SetSortOrder(int sortOrder, DateTimeOffset now)
     {
         SortOrder = sortOrder;
+        Touch(now);
+    }
+
+    /// <summary>
+    /// Places the task on a day, optionally at an exact time. Passing a null due date also clears the start time,
+    /// because a time without a day has no meaning.
+    /// </summary>
+    public void Reschedule(DateTimeOffset? dueDateUtc, DateTimeOffset? scheduledStartUtc, DateTimeOffset now)
+    {
+        DueDateUtc = dueDateUtc;
+        ScheduledStartUtc = dueDateUtc.HasValue ? scheduledStartUtc : null;
         Touch(now);
     }
 
@@ -134,10 +155,12 @@ public sealed class TaskItem : Entity
         bool canBeSplit = true,
         int minimumSessionMinutes = 10,
         PreferredTimeOfDay preferredTimeOfDay = PreferredTimeOfDay.Any,
-        EnergyRequirement requiredEnergy = EnergyRequirement.Medium)
+        EnergyRequirement requiredEnergy = EnergyRequirement.Medium,
+        DateTimeOffset? scheduledStartUtc = null)
     {
         var item = new TaskItem(id)
         {
+            ScheduledStartUtc = scheduledStartUtc,
             Title = title,
             Description = description,
             Status = status,

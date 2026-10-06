@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LifeOS.Application.Abstractions;
+using LifeOS.Application.Models;
 using LifeOS.Application.Services;
 using LifeOS.Domain.Enums;
 using LifeOS.Mobile.Services;
@@ -21,6 +22,7 @@ public sealed partial class AskZistaraViewModel(
     MemoryService memoryService,
     LifeContextService lifeContext,
     LifeGraphCaptureService graphCapture,
+    NarrativeCaptureService narrativeCapture,
     LocalizationService text,
     IAiRuntimeStatus aiStatus,
     IClock clock) : BaseViewModel
@@ -47,6 +49,9 @@ public sealed partial class AskZistaraViewModel(
     [ObservableProperty] private string _proposalSummary = string.Empty;
     [ObservableProperty] private bool _hasMemoryProposal;
     [ObservableProperty] private bool _isWaitingForMemoryDetail;
+    [ObservableProperty] private string _captureReceipt = string.Empty;
+    [ObservableProperty] private bool _hasCaptureReceipt;
+    [ObservableProperty] private Guid? _captureReceiptEntryId;
     private MemoryProposal? _pendingProposal;
     private PendingMemoryCapture? _pendingCapture;
 
@@ -75,9 +80,10 @@ public sealed partial class AskZistaraViewModel(
 
         var explicitSaveRequested = IsExplicitSaveRequest(value);
         var context = await contextBuilder.BuildAsync();
+        context = MinimizeContext(context, value);
         var conversation = Messages
             .Take(Math.Max(0, Messages.Count - 1))
-            .TakeLast(10)
+            .TakeLast(4)
             .Select(x => new AssistantConversationTurn(
                 x.IsUser ? "user" : "assistant",
                 x.Text))
@@ -101,6 +107,30 @@ public sealed partial class AskZistaraViewModel(
             HasMemoryProposal = _pendingProposal is not null;
             ProposalTitle = _pendingProposal?.Title ?? string.Empty;
             ProposalSummary = _pendingProposal?.Summary ?? string.Empty;
+        }
+
+        if (advice.IsAiGenerated && ShouldAnalyzeForCapture(value))
+        {
+            try
+            {
+                var capture = await narrativeCapture.CaptureAndApplyAsync(value, text.Language);
+                CaptureReceipt = capture.Receipt.Summary;
+                CaptureReceiptEntryId = capture.EntryId;
+                HasCaptureReceipt = capture.Receipt.Items.Any(x =>
+                    x.Action is not NarrativeReceiptAction.KeptAsCapture and not NarrativeReceiptAction.DuplicateIgnored);
+            }
+            catch
+            {
+                CaptureReceipt = text["ChatCaptureNotApplied"];
+                CaptureReceiptEntryId = null;
+                HasCaptureReceipt = false;
+            }
+        }
+        else
+        {
+            CaptureReceipt = string.Empty;
+            CaptureReceiptEntryId = null;
+            HasCaptureReceipt = false;
         }
 
         await graphCapture.CaptureAsync(value);
@@ -148,6 +178,106 @@ public sealed partial class AskZistaraViewModel(
         _pendingCapture = null;
         IsWaitingForMemoryDetail = false;
         ProviderStatus = string.Empty;
+        CaptureReceipt = string.Empty;
+        CaptureReceiptEntryId = null;
+        HasCaptureReceipt = false;
+    }
+
+    [RelayCommand]
+    private Task UndoCaptureAsync() => RunAsync(async () =>
+    {
+        if (!CaptureReceiptEntryId.HasValue)
+        {
+            return;
+        }
+
+        var receipt = await narrativeCapture.UndoAsync(CaptureReceiptEntryId.Value, text.Language);
+        CaptureReceipt = receipt.Summary;
+        HasCaptureReceipt = false;
+    });
+
+    private static AssistantContext MinimizeContext(AssistantContext context, string message)
+    {
+        var normalized = NarrativeText.Normalize(message);
+        var tokens = normalized
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(x => x.Length >= 3)
+            .Where(x => x is not ("امروز" or "فردا" or "امشب" or "الان" or "برای" or "میخوام" or "میخواهم" or "باید" or "چی" or "چیه" or "what" or "today" or "tomorrow" or "want" or "need"))
+            .Distinct(StringComparer.Ordinal)
+            .Take(12)
+            .ToArray();
+
+        bool Matches(string value)
+        {
+            if (tokens.Length == 0 || string.IsNullOrWhiteSpace(value))
+            {
+                return false;
+            }
+
+            var candidate = NarrativeText.Normalize(value);
+            return tokens.Any(token => candidate.Contains(token, StringComparison.Ordinal));
+        }
+
+        var asksForTasks = ContainsAny(normalized, "کار", "وظیفه", "تسک", "برنامه", "task", "plan", "schedule");
+        var asksForGoals = ContainsAny(normalized, "هدف", "goal");
+        var asksForHabits = ContainsAny(normalized, "عادت", "روتین", "habit", "routine");
+        var asksForMemories = ContainsAny(normalized, "یادت", "یادم", "قبلا", "قبلاً", "حافظه", "گفتم", "remember", "memory", "told you");
+        var asksForWheel = ContainsAny(normalized, "چرخ زندگی", "تعادل", "حوزه زندگی", "life wheel", "balance");
+
+        var tasks = context.Tasks
+            .Where(x => Matches(x.Title) || asksForTasks)
+            .Take(8)
+            .ToArray();
+        var goals = context.Goals
+            .Where(x => Matches(x.Title) || asksForGoals)
+            .Take(5)
+            .ToArray();
+        var habits = context.Habits
+            .Where(x => Matches(x.Title) || asksForHabits)
+            .Take(6)
+            .ToArray();
+        var memories = context.Memories
+            .Where(x => Matches(x.Title) || Matches(x.Summary) || asksForMemories)
+            .Take(5)
+            .ToArray();
+        var lifeWheel = asksForWheel ? context.LifeWheel.Take(8).ToArray() : Array.Empty<AssistantLifeDomain>();
+
+        return context with
+        {
+            Tasks = tasks,
+            Goals = goals,
+            Habits = habits,
+            Memories = memories,
+            LifeWheel = lifeWheel,
+            Conversation = Array.Empty<AssistantConversationTurn>()
+        };
+    }
+
+    private static bool ShouldAnalyzeForCapture(string value)
+    {
+        var trimmed = value.TrimEnd();
+        if (trimmed.EndsWith("?", StringComparison.Ordinal) ||
+            trimmed.EndsWith("؟", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var normalized = NarrativeText.Normalize(value);
+        if (normalized.Length == 0)
+        {
+            return false;
+        }
+
+        string[] markers =
+        [
+            "باید", "میخوام", "می خواهم", "میخواهم", "میخام", "می خوام", "می خواستم",
+            "یادم نره", "انجام دادم", "انجام شد", "کردم", "رفتم", "گرفتم", "خریدم",
+            "نتونستم", "نتوانستم", "نشد", "بسته بود", "لغو شد", "موکول", "فردا", "امشب",
+            "هر روز", "هر شب", "هر هفته", "عادت", "برنامه ریزی", "برنامه", "ساعت",
+            "i need", "i want", "i will", "i did", "done", "could not", "tomorrow", "tonight",
+            "every day", "every night", "schedule", "plan"
+        ];
+        return markers.Any(marker => normalized.Contains(marker, StringComparison.Ordinal));
     }
 
     private async Task BeginMemoryCaptureAsync(

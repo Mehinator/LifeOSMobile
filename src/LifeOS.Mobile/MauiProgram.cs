@@ -24,7 +24,6 @@ public static class MauiProgram
         builder.Services.AddSingleton<IDiagnosticLogger, DiagnosticLogger>();
         builder.Services.AddSingleton<IClock, SystemClock>();
         builder.Services.AddSingleton<LifeContextService>();
-        builder.Services.AddSingleton<PuterAiBridgeService>();
         builder.Services.AddSingleton<TodayPriorityStore>();
         builder.Services.AddSingleton<GrowthFeedbackService>();
         builder.Services.AddSingleton<ISpeechToTextService, SpeechToTextService>();
@@ -47,7 +46,14 @@ public static class MauiProgram
         builder.Services.AddSingleton<ILifeWheelRepository, LifeWheelRepository>();
         builder.Services.AddSingleton<IPerformanceSnapshotRepository, PerformanceSnapshotRepository>();
 
-        builder.Services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(35) });
+        builder.Services.AddSingleton(_ => new HttpClient(new SocketsHttpHandler
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(10)
+        })
+        {
+            // Per-request limits live in DeviceAiClient; this is only the outer safety net.
+            Timeout = TimeSpan.FromSeconds(120)
+        });
         builder.Services.AddSingleton<IAiProviderStore, AiProviderStore>();
         builder.Services.AddSingleton<DeviceAiClient>();
         builder.Services.AddSingleton<IBrainDumpClassifier>(sp => sp.GetRequiredService<DeviceAiClient>());

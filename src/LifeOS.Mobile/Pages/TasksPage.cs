@@ -143,6 +143,13 @@ public sealed class TasksPage : ContentPage
         dueDate.SetBinding(DatePicker.DateProperty, nameof(TasksViewModel.DueDate), BindingMode.TwoWay);
         dueDate.SetBinding(IsVisibleProperty, nameof(TasksViewModel.UseDueDate));
 
+        var startSwitch = new Switch();
+        startSwitch.SetBinding(Switch.IsToggledProperty, nameof(TasksViewModel.UseStartTime), BindingMode.TwoWay);
+        var startTime = new TimePicker();
+        startTime.SetDynamicResource(TimePicker.TextColorProperty, "TextPrimary");
+        startTime.SetBinding(TimePicker.TimeProperty, nameof(TasksViewModel.StartTime), BindingMode.TwoWay);
+        startTime.SetBinding(IsVisibleProperty, nameof(TasksViewModel.UseStartTime));
+
         var save = Ui.Primary(text["Save"]);
         save.Command = vm.SaveCommand;
         var cancel = Ui.Small(text["Cancel"]);
@@ -169,6 +176,7 @@ public sealed class TasksPage : ContentPage
                 title, description, priority, status, area, goal, durations,
                 Ui.SettingRow(text["CanSplit"], canSplit), preferredTime, energy,
                 Ui.SettingRow(text["UseDueDate"], dueSwitch), dueDate,
+                Ui.SettingRow(text["UseStartTime"], startSwitch), startTime,
                 new HorizontalStackLayout { Spacing = 8, Children = { save, cancel } },
                 Ui.ErrorLabel()
             }
@@ -204,6 +212,12 @@ public sealed class TasksPage : ContentPage
                 meta.SetBinding(Label.TextProperty,
                     new Binding(nameof(TaskItem.EstimatedMinutes), stringFormat: $"{text["EstimatedMinutes"]}: {{0}}"));
 
+                var time = Ui.Label(string.Empty, 14, true);
+                time.VerticalOptions = LayoutOptions.Center;
+                time.SetDynamicResource(Label.TextColorProperty, "PrimaryColor");
+                time.SetBinding(Label.TextProperty,
+                    new Binding(nameof(TaskItem.ScheduledStartUtc), converter: new ScheduledTimeConverter(vm.FormatTime)));
+
                 var delete = Ui.Small(text["Delete"]);
                 delete.TextColor = Color.FromArgb("#D63031");
                 delete.Command = vm.DeleteCommand;
@@ -216,12 +230,14 @@ public sealed class TasksPage : ContentPage
                     {
                         new ColumnDefinition { Width = GridLength.Auto },
                         new ColumnDefinition { Width = GridLength.Star },
+                        new ColumnDefinition { Width = GridLength.Auto },
                         new ColumnDefinition { Width = GridLength.Auto }
                     }
                 };
                 row.Add(toggle, 0, 0);
                 row.Add(new VerticalStackLayout { Spacing = 3, Children = { title, meta } }, 1, 0);
-                row.Add(delete, 2, 0);
+                row.Add(time, 2, 0);
+                row.Add(delete, 3, 0);
                 return Ui.Card(row);
             })
         };

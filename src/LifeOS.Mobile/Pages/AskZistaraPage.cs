@@ -70,6 +70,22 @@ public sealed class AskZistaraPage : ContentPage
             IsVisibleProperty,
             new Binding(nameof(AskZistaraViewModel.ProviderStatus), converter: new NonEmptyStringConverter()));
 
+        var captureReceipt = Ui.Secondary(string.Empty, 12);
+        captureReceipt.SetBinding(Label.TextProperty, nameof(AskZistaraViewModel.CaptureReceipt));
+        var undoCapture = Ui.Small(text["UndoCaptureChanges"]);
+        undoCapture.Command = vm.UndoCaptureCommand;
+        var captureCard = Ui.Card(new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children =
+            {
+                Ui.Label(text["ChatCaptureReceiptTitle"], 14, true),
+                captureReceipt,
+                undoCapture
+            }
+        });
+        captureCard.SetBinding(IsVisibleProperty, nameof(AskZistaraViewModel.HasCaptureReceipt));
+
         var error = Ui.ErrorLabel();
         error.SetBinding(
             IsVisibleProperty,
@@ -150,13 +166,15 @@ public sealed class AskZistaraPage : ContentPage
                 new RowDefinition { Height = GridLength.Star },
                 new RowDefinition { Height = GridLength.Auto },
                 new RowDefinition { Height = GridLength.Auto },
+                new RowDefinition { Height = GridLength.Auto },
                 new RowDefinition { Height = GridLength.Auto }
             }
         };
         contentGrid.Add(_messages, 0, 0);
         contentGrid.Add(proposalCard, 0, 1);
-        contentGrid.Add(busy, 0, 2);
-        contentGrid.Add(composer, 0, 3);
+        contentGrid.Add(captureCard, 0, 2);
+        contentGrid.Add(busy, 0, 3);
+        contentGrid.Add(composer, 0, 4);
 
         Content = contentGrid;
     }

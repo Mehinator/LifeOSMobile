@@ -162,6 +162,7 @@ public sealed class NarrativeCaptureService(
         {
             ct.ThrowIfCancellationRequested();
 
+            var hasExactEvidence = NarrativeText.HasExactEvidence(entry.RawText, rawEvent.SourceEvidence);
             var evidence = NarrativeText.ResolveEvidence(entry.RawText, rawEvent.SourceEvidence);
             var title = NarrativeText.SafeReminderTitle(entry.RawText, evidence, rawEvent.Title);
             var eventKey = $"{NarrativeText.Normalize(title)}|{rawEvent.State}|{rawEvent.TargetKind}";
@@ -178,15 +179,22 @@ public sealed class NarrativeCaptureService(
                 Details = NarrativeText.CleanDetails(rawEvent.Details, evidence)
             };
 
-            if (normalizedEvent.Confidence < 0.55m)
+            var evidenceRejected = interpretation.IsAiGenerated && !hasExactEvidence;
+            var stateRejected = interpretation.IsAiGenerated &&
+                !NarrativeText.IsStateSupported(normalizedEvent.SourceEvidence, normalizedEvent.State);
+            var habitRejected = interpretation.IsAiGenerated &&
+                normalizedEvent.TargetKind == NarrativeTargetKind.Habit &&
+                !NarrativeText.IsHabitSupported(normalizedEvent.SourceEvidence);
+
+            if (evidenceRejected || stateRejected || habitRejected || normalizedEvent.Confidence < 0.65m)
             {
                 receiptItems.Add(new NarrativeReceiptItem(
                     Guid.NewGuid(),
                     NarrativeReceiptAction.KeptAsCapture,
                     normalizedEvent.Title,
                     IsPersian(language)
-                        ? "این برداشت اطمینان کافی برای تغییر خودکار برنامه نداشت؛ فقط در ثبت‌های من نگه داشته شد."
-                        : "This interpretation was not confident enough to change the program automatically; it remains in My Captures.",
+                        ? "این برداشت شواهد کافی برای تغییر خودکار برنامه نداشت؛ فقط در ثبت‌های من نگه داشته شد."
+                        : "This interpretation did not have enough evidence to change the program automatically; it remains in My Captures.",
                     normalizedEvent.SourceEvidence,
                     NarrativeEntityKind.None,
                     null,
@@ -282,7 +290,8 @@ public sealed class NarrativeCaptureService(
                 x.AiProvider ?? string.Empty,
                 TryReadReceipt(x.SuggestionJson)))
             .Where(x => x.Receipt is null ||
-                x.Receipt.Items.Any(item => item.Action != NarrativeReceiptAction.DuplicateIgnored))
+                (x.Receipt.Items ?? Array.Empty<NarrativeReceiptItem>())
+                    .Any(item => item.Action != NarrativeReceiptAction.DuplicateIgnored))
             .Take(Math.Clamp(count, 1, 100))
             .ToArray();
     }
@@ -450,6 +459,12 @@ public sealed class NarrativeCaptureService(
         return undone;
     }
 
+    public Task DeleteCaptureAsync(Guid entryId, CancellationToken ct = default) =>
+        entries.SoftDeleteAsync(entryId, clock.UtcNow, ct);
+
+    public Task ClearCapturesAsync(CancellationToken ct = default) =>
+        entries.SoftDeleteAllAsync(clock.UtcNow, ct);
+
     public static NarrativeCaptureReceipt? TryReadReceipt(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -459,7 +474,10 @@ public sealed class NarrativeCaptureService(
 
         try
         {
-            var receipt = JsonSerializer.Deserialize<NarrativeCaptureReceipt>(json, JsonOptions); return receipt is null ? null : receipt with { Items = receipt.Items ?? Array.Empty<NarrativeReceiptItem>() };
+            var receipt = JsonSerializer.Deserialize<NarrativeCaptureReceipt>(json, JsonOptions);
+            return receipt is null
+                ? null
+                : receipt with { Items = receipt.Items ?? Array.Empty<NarrativeReceiptItem>() };
         }
         catch (JsonException)
         {
@@ -1091,6 +1109,68 @@ public static class NarrativeText
         var coverage = intersection / (double)Math.Min(leftTokens.Count, rightTokens.Count);
         return Math.Max(jaccard, coverage * 0.9d);
     }
+
+    public static bool HasExactEvidence(string original, string proposed)
+    {
+        if (string.IsNullOrWhiteSpace(original) || string.IsNullOrWhiteSpace(proposed))
+        {
+            return false;
+        }
+
+        var cleaned = proposed.Trim().Trim('"', '\'', '«', '»');
+        if (cleaned.Length < 2)
+        {
+            return false;
+        }
+
+        if (original.Contains(cleaned, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var normalizedOriginal = Normalize(original);
+        var normalizedEvidence = Normalize(cleaned);
+        return normalizedEvidence.Length >= 2 &&
+            normalizedOriginal.Contains(normalizedEvidence, StringComparison.Ordinal);
+    }
+
+    public static bool IsStateSupported(string evidence, NarrativeEventState state)
+    {
+        var normalized = Normalize(evidence);
+        if (normalized.Length == 0)
+        {
+            return false;
+        }
+
+        return state switch
+        {
+            NarrativeEventState.Completed => ContainsAny(normalized,
+                "انجام دادم", "انجام شد", "کردم", "رفتم", "گرفتم", "خریدم", "خوردم", "تمام کردم", "تموم کردم",
+                "did", "done", "finished", "went", "completed", "bought", "called"),
+            NarrativeEventState.Blocked => ContainsAny(normalized,
+                "نتونستم", "نتوانستم", "نشد", "بسته بود", "امکانش نبود", "گیر کردم", "blocked", "could not", "couldn't", "closed", "failed"),
+            NarrativeEventState.Deferred => ContainsAny(normalized,
+                "موکول", "بعدا", "بعداً", "زمان دیگه", "روز دیگه", "defer", "later", "another day"),
+            NarrativeEventState.Canceled => ContainsAny(normalized,
+                "لغو", "کنسل", "دیگه نمیخوام", "دیگر نمیخواهم", "cancel", "no longer"),
+            NarrativeEventState.Pending => ContainsAny(normalized,
+                "میخوام", "می خواهم", "میخواهم", "میخام", "می خوام", "باید", "قرار", "فردا", "امشب", "بعد", "ساعت",
+                "i want", "i need", "i will", "should", "tomorrow", "tonight", "later", "plan", "schedule"),
+            NarrativeEventState.Observed => true,
+            _ => false
+        };
+    }
+
+    public static bool IsHabitSupported(string evidence)
+    {
+        var normalized = Normalize(evidence);
+        return ContainsAny(normalized,
+            "هر روز", "هر شب", "هر صبح", "هر هفته", "روزانه", "شبانه", "هفتگی", "عادت", "روتین",
+            "every day", "every night", "every morning", "every week", "daily", "weekly", "habit", "routine");
+    }
+
+    private static bool ContainsAny(string text, params string[] values) =>
+        values.Any(value => text.Contains(value, StringComparison.Ordinal));
 
     public static string ResolveEvidence(string original, string proposed)
     {

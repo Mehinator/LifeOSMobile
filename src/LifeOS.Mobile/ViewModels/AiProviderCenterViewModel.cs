@@ -1,7 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LifeOS.Mobile.Services;
-using Microsoft.Maui.ApplicationModel;
 
 namespace LifeOS.Mobile.ViewModels;
 
@@ -15,27 +14,22 @@ public sealed partial class AiProviderCenterViewModel : BaseViewModel
         AiProviderKind.OpenRouter,
         AiProviderKind.Cloudflare,
         AiProviderKind.Ollama,
-        AiProviderKind.CustomOpenAiCompatible,
-        AiProviderKind.Local
+        AiProviderKind.CustomOpenAiCompatible
     ];
 
     private readonly IAiProviderStore _store;
     private readonly DeviceAiClient _aiClient;
     private readonly LocalizationService _text;
-    private readonly PuterAiBridgeService _freeAiBridge;
     private bool _loading;
 
     public AiProviderCenterViewModel(
         IAiProviderStore store,
         DeviceAiClient aiClient,
-        LocalizationService text,
-        PuterAiBridgeService freeAiBridge)
+        LocalizationService text)
     {
         _store = store;
         _aiClient = aiClient;
         _text = text;
-        _freeAiBridge = freeAiBridge;
-        _freeAiBridge.Changed += OnFreeAiChanged;
     }
 
     public IReadOnlyList<string> ProviderNames { get; } =
@@ -46,8 +40,7 @@ public sealed partial class AiProviderCenterViewModel : BaseViewModel
         "OpenRouter",
         "Cloudflare Workers AI",
         "Ollama",
-        "Custom OpenAI-compatible",
-        "Local rules"
+        "Custom OpenAI-compatible"
     ];
 
     [ObservableProperty] private int _selectedProviderIndex;
@@ -98,8 +91,7 @@ public sealed partial class AiProviderCenterViewModel : BaseViewModel
             ? _text["FreeAiSelected"]
             : _text["AiSettingsSavedNotTested"];
         ConnectionFailureCode = string.Empty;
-        ConnectionSucceeded = configuration.Kind == AiProviderKind.Local ||
-            (configuration.Kind == AiProviderKind.ZistaraFree && _freeAiBridge.Current.IsAuthenticated);
+        ConnectionSucceeded = configuration.Kind == AiProviderKind.Local;
         ApplyFreeAiState();
     });
 
@@ -130,6 +122,22 @@ public sealed partial class AiProviderCenterViewModel : BaseViewModel
     });
 
     [RelayCommand]
+    private Task UsePersonalAiAsync() => RunAsync(async () =>
+    {
+        var configuration = await _store.LoadAsync(AiProviderKind.Gemini);
+        _loading = true;
+        try
+        {
+            SelectedProviderIndex = IndexOf(AiProviderKind.Gemini);
+            Apply(configuration, resetConnectionState: true);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    });
+
+    [RelayCommand]
     private Task UseFreeAiAsync() => RunAsync(async () =>
     {
         var configuration = AiProviderStore.Default(AiProviderKind.ZistaraFree);
@@ -148,10 +156,10 @@ public sealed partial class AiProviderCenterViewModel : BaseViewModel
     });
 
     [RelayCommand]
-    private Task RefreshFreeAiAsync() => RunAsync(async () =>
+    private Task RefreshFreeAiAsync() => RunAsync(() =>
     {
-        await _freeAiBridge.RefreshStatusAsync();
         ApplyFreeAiState();
+        return Task.CompletedTask;
     });
 
     [RelayCommand]
@@ -225,8 +233,7 @@ public sealed partial class AiProviderCenterViewModel : BaseViewModel
             _ when HasStoredApiKey => _text["ApiKeyStoredNotTested"],
             _ => _text["ApiKeyNotStored"]
         };
-        ConnectionSucceeded = configuration.Kind == AiProviderKind.Local ||
-            (configuration.Kind == AiProviderKind.ZistaraFree && _freeAiBridge.Current.IsAuthenticated);
+        ConnectionSucceeded = configuration.Kind == AiProviderKind.Local;
         ApplyFreeAiState();
     }
 
@@ -253,24 +260,13 @@ public sealed partial class AiProviderCenterViewModel : BaseViewModel
 
     private void ApplyFreeAiState()
     {
-        var state = _freeAiBridge.Current;
-        FreeAiStatus = state.IsAuthenticated
-            ? _text["FreeAiActive"]
-            : state.BrowserReady
-                ? _text["FreeAiActivationReady"]
-                : _text["FreeAiLoading"];
+        FreeAiStatus = _text["FreeAiBetaStatus"];
         FreeAiQuotaText = _text["FreeAiNoInternalLimitStatus"];
-        if (IsFreeMode)
+        if (IsFreeMode && string.IsNullOrWhiteSpace(ConnectionStatus))
         {
-            ConnectionSucceeded = state.IsAuthenticated;
-            ConnectionStatus = state.IsAuthenticated
-                ? _text["FreeAiActive"]
-                : _text["FreeAiSelected"];
+            ConnectionStatus = _text["FreeAiSelected"];
         }
     }
-
-    private void OnFreeAiChanged(object? sender, EventArgs e) =>
-        MainThread.BeginInvokeOnMainThread(ApplyFreeAiState);
 
     private AiProviderConfiguration BuildConfiguration() =>
         new(

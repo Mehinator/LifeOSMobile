@@ -525,6 +525,15 @@ internal sealed class TaskTextDecorationConverter : IValueConverter
 }
 
 
+internal sealed class ScheduledTimeConverter(Func<DateTimeOffset, string> format) : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is DateTimeOffset utc ? format(utc) : string.Empty;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 internal sealed class IntDoubleConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>

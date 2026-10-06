@@ -3,6 +3,31 @@ using Microsoft.Maui.Storage;
 
 namespace LifeOS.Mobile.Services;
 
+public static class ZistaraEndpoints
+{
+    // Worker deployed from server/ai-proxy (see its README).
+    public const string FreeAiBaseUrl = "https://zistara-ai.ybjsghsjhsj.workers.dev/v1";
+    public const string FreeAiModel = "zistara-free";
+
+    public static bool FreeAiIsConfigured => !FreeAiBaseUrl.Contains("REPLACE-ME", StringComparison.Ordinal);
+
+    // Anonymous per-install id used only for the free AI's daily limit.
+    public static string InstallId
+    {
+        get
+        {
+            const string key = "zistara.install-id";
+            var id = Preferences.Default.Get(key, string.Empty);
+            if (id.Length == 0)
+            {
+                id = Guid.NewGuid().ToString("N");
+                Preferences.Default.Set(key, id);
+            }
+            return id;
+        }
+    }
+}
+
 public enum AiAccessMode
 {
     ZistaraFree = 0,
@@ -38,7 +63,8 @@ public sealed record AiProviderConfiguration(
         IsEnabled &&
         !string.IsNullOrWhiteSpace(Model) &&
         (Kind is AiProviderKind.Gemini or AiProviderKind.ZistaraFree || !string.IsNullOrWhiteSpace(BaseUrl)) &&
-        HasRequiredSecret;
+        HasRequiredSecret &&
+        (Kind != AiProviderKind.ZistaraFree || ZistaraEndpoints.FreeAiIsConfigured);
 }
 
 public sealed record AiConnectionTestResult(
@@ -197,8 +223,8 @@ public sealed class AiProviderStore(IDiagnosticLogger diagnostics) : IAiProvider
         AiProviderKind.ZistaraFree => new(
             kind,
             "Zistara Free AI",
-            "puter://user-pays",
-            "gpt-5.4-nano",
+            ZistaraEndpoints.FreeAiBaseUrl,
+            ZistaraEndpoints.FreeAiModel,
             string.Empty,
             true),
         AiProviderKind.Gemini => new(
@@ -267,6 +293,14 @@ public sealed class AiProviderStore(IDiagnosticLogger diagnostics) : IAiProvider
 
     private AiProviderConfiguration ReadMetadata(AiProviderKind kind)
     {
+        // The built-in free provider is owned by the app, so stale endpoints/models saved by
+        // earlier versions (Puter, OpenCode) never override the current one. Enabled state is kept.
+        if (kind == AiProviderKind.ZistaraFree)
+        {
+            var saved = TryReadMetadata(Preferences.Default.Get(MetadataKey(kind), string.Empty));
+            return Default(kind) with { IsEnabled = saved?.IsEnabled ?? true };
+        }
+
         var json = Preferences.Default.Get(MetadataKey(kind), string.Empty);
         if (TryReadMetadata(json) is { } metadata)
         {
@@ -279,7 +313,14 @@ public sealed class AiProviderStore(IDiagnosticLogger diagnostics) : IAiProvider
             var migrated = ToConfiguration(legacy);
             Preferences.Default.Set(
                 MetadataKey(kind),
-                JsonSerializer.Serialize(legacy, JsonOptions));
+                JsonSerializer.Serialize(
+                    new AiProviderMetadata(
+                        migrated.Kind,
+                        migrated.DisplayName,
+                        migrated.BaseUrl,
+                        migrated.Model,
+                        migrated.IsEnabled),
+                    JsonOptions));
             Preferences.Default.Set(SelectedProviderKey, (int)kind);
             return migrated;
         }

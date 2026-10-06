@@ -28,8 +28,11 @@ internal static class AppRoutes
 public sealed class AppShell : Shell
 {
     private readonly Dictionary<string, FlyoutItem> _navigationItems = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Stack<string> _history = new();
+    private string _currentRoute = AppRoutes.Dashboard;
+    private readonly Command _backCommand;
 
-    public AppShell(IServiceProvider services, LocalizationService text, PuterAiBridgeService freeAiBridge)
+    public AppShell(IServiceProvider services, LocalizationService text)
     {
         Title = text["AppTitle"];
         FlowDirection = text.FlowDirection;
@@ -37,8 +40,10 @@ public sealed class AppShell : Shell
         FlyoutBehavior = FlyoutBehavior.Flyout;
         FlyoutWidth = 270;
 
+        _backCommand = new Command(NavigateBack);
+
         FlyoutHeader = CreateHeader(text);
-        FlyoutFooter = CreateFooter(text, freeAiBridge);
+        FlyoutFooter = CreateFooter(text);
 
         AddNavigationItem(AppRoutes.Dashboard, text["Today"], services.GetRequiredService<DashboardPage>());
         AddNavigationItem(AppRoutes.BrainDump, text["MyCaptures"], services.GetRequiredService<BrainDumpPage>());
@@ -71,6 +76,11 @@ public sealed class AppShell : Shell
     {
         if (_navigationItems.TryGetValue(route, out var item))
         {
+            if (!string.Equals(_currentRoute, route, StringComparison.OrdinalIgnoreCase))
+            {
+                _history.Push(_currentRoute);
+                _currentRoute = route;
+            }
             CurrentItem = item;
             FlyoutIsPresented = false;
             AppDiagnostics.Write(
@@ -78,6 +88,34 @@ public sealed class AppShell : Shell
                 "Navigation",
                 "RouteChanged",
                 properties: new Dictionary<string, object?> { ["route"] = route });
+        }
+    }
+
+    private void NavigateBack()
+    {
+        while (_history.Count > 0)
+        {
+            var route = _history.Pop();
+            if (!_navigationItems.TryGetValue(route, out var item))
+            {
+                continue;
+            }
+
+            _currentRoute = route;
+            CurrentItem = item;
+            FlyoutIsPresented = false;
+            AppDiagnostics.Write(
+                DiagnosticLevel.Information,
+                "Navigation",
+                "RouteBack",
+                properties: new Dictionary<string, object?> { ["route"] = route });
+            return;
+        }
+
+        if (_navigationItems.TryGetValue(AppRoutes.World, out var world))
+        {
+            _currentRoute = AppRoutes.World;
+            CurrentItem = world;
         }
     }
 
@@ -98,6 +136,14 @@ public sealed class AppShell : Shell
         };
 
         Shell.SetFlyoutItemIsVisible(item, visible);
+        if (!visible)
+        {
+            Shell.SetBackButtonBehavior(page, new BackButtonBehavior
+            {
+                IsVisible = true,
+                Command = _backCommand
+            });
+        }
         _navigationItems.Add(route, item);
         Items.Add(item);
     }
@@ -137,7 +183,7 @@ public sealed class AppShell : Shell
         return container;
     }
 
-    private static View CreateFooter(LocalizationService text, PuterAiBridgeService freeAiBridge)
+    private static View CreateFooter(LocalizationService text)
     {
         var label = new Label
         {
@@ -148,11 +194,7 @@ public sealed class AppShell : Shell
         label.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
         return new Grid
         {
-            Children =
-            {
-                label,
-                new PuterAiBridgeView(freeAiBridge, compact: true)
-            }
+            Children = { label }
         };
     }
 }

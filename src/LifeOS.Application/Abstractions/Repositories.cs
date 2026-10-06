@@ -57,6 +57,8 @@ public interface IBrainDumpRepository
     Task UpsertAsync(BrainDumpEntry entry, CancellationToken ct);
     Task<BrainDumpEntry?> GetByIdAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyList<BrainDumpEntry>> GetRecentAsync(int count, CancellationToken ct);
+    Task SoftDeleteAsync(Guid id, DateTimeOffset now, CancellationToken ct);
+    Task SoftDeleteAllAsync(DateTimeOffset now, CancellationToken ct);
 }
 public interface INoteRepository { Task UpsertAsync(NoteItem note, CancellationToken ct); Task<IReadOnlyList<NoteItem>> GetAllAsync(CancellationToken ct); }
 public interface IDailyPlanRepository
@@ -129,6 +131,7 @@ public interface IMemoryRepository
 {
     Task<IReadOnlyList<MemoryNode>> GetNodesAsync(bool includeExpired, DateTimeOffset utcNow, CancellationToken ct);
     Task<MemoryNode?> GetNodeByIdAsync(Guid id, CancellationToken ct);
+    Task<IReadOnlySet<Guid>> GetDeletedNodeIdsAsync(CancellationToken ct);
     Task UpsertNodeAsync(MemoryNode node, CancellationToken ct);
     Task<IReadOnlyList<MemoryEdge>> GetEdgesAsync(CancellationToken ct);
     Task<MemoryEdge?> FindEdgeAsync(

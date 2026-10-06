@@ -13,8 +13,7 @@ public sealed class DeviceAiClient(
     IAiProviderStore providerStore,
     IUserPrivacySettings privacySettings,
     IClock clock,
-    IDiagnosticLogger diagnostics,
-    PuterAiBridgeService freeAiBridge) :
+    IDiagnosticLogger diagnostics) :
     IBrainDumpClassifier,
     INarrativeCaptureInterpreter,
     IDailyPlanAdvisor,
@@ -267,19 +266,26 @@ public sealed class DeviceAiClient(
         try
         {
             var payload = JsonSerializer.Serialize(new { message, context }, JsonOptions);
+            var chat = new ChatInput(
+                JsonSerializer.Serialize(context with { Conversation = Array.Empty<AssistantConversationTurn>() }, JsonOptions),
+                context.Conversation,
+                message);
             var result = await GenerateTextAsync(
                 "ask_zistara",
                 """
                 You are Zistara, a natural personal life assistant.
                 Continue the supplied conversation instead of treating every message as a new chat.
-                Answer directly in the user's language with a warm, clear, non-repetitive tone.
+                Answer directly in the user's language (Persian when the user writes Persian) with a warm, clear, non-repetitive tone.
+                Never repeat or rephrase the user's last message back to them, and never ask a question they have just answered. Move the conversation forward: acknowledge briefly, then give one concrete helpful suggestion or ask one new focused question.
+                When the user answers "yes" or "no", treat it as the answer to your previous question.
                 Use only facts and context supplied to you. Never invent motives, memories, diagnoses, schedules, or completed actions.
                 Distinguish recorded facts from observed patterns and unconfirmed inferences.
                 Ask at most one focused question when essential information is missing.
                 Do not return JSON, headings that look like a form, evidence fields, or a memory proposal. Return only the natural conversational reply.
                 """,
                 payload,
-                ct);
+                ct,
+                chat: chat);
 
             return new AssistantAdvice(
                 Limit(result.Text, 4000, fa ? "پاسخی دریافت نشد." : "No response was received."),
@@ -347,39 +353,33 @@ public sealed class DeviceAiClient(
             return new AiConnectionTestResult(true, "Local mode is ready.", configuration.DisplayName, configuration.Model);
         }
 
-        if (configuration.Kind == AiProviderKind.ZistaraFree)
-        {
-            if (!freeAiBridge.Current.BrowserReady)
-            {
-                return new AiConnectionTestResult(
-                    false,
-                    "Open AI settings and wait for the free AI activation panel to load.",
-                    configuration.DisplayName,
-                    configuration.Model,
-                    "BridgeNotReady");
-            }
-
-            if (!freeAiBridge.Current.IsAuthenticated)
-            {
-                return new AiConnectionTestResult(
-                    false,
-                    "Activate Zistara Free AI once. No API key is required.",
-                    configuration.DisplayName,
-                    configuration.Model,
-                    "ActivationRequired");
-            }
-        }
 
         try
         {
             var result = await GenerateStructuredAsync<ConnectionDto>(
-                "connection_test",
+                "connection_test_structured",
                 "Return JSON with ok=true and a short message. Do not include any other data.",
                 "{\"ping\":\"zistara\"}",
                 ct,
                 configuration);
-            var success = result.Value.Ok;
-            return new AiConnectionTestResult(success, result.Value.Message, result.Provider, configuration.Model);
+            if (!result.Value.Ok)
+            {
+                return new AiConnectionTestResult(false, result.Value.Message, result.Provider, configuration.Model, "StructuredTestFailed");
+            }
+
+            var textResult = await GenerateTextAsync(
+                "connection_test_text",
+                "Reply with the single word OK.",
+                "ping",
+                ct,
+                configuration);
+            var success = !string.IsNullOrWhiteSpace(textResult.Text);
+            return new AiConnectionTestResult(
+                success,
+                success ? result.Value.Message : "The text response test failed.",
+                RuntimeProviderName(configuration),
+                configuration.Model,
+                success ? string.Empty : "TextTestFailed");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -417,7 +417,8 @@ public sealed class DeviceAiClient(
         string systemPrompt,
         string payload,
         CancellationToken ct,
-        AiProviderConfiguration? explicitConfiguration = null)
+        AiProviderConfiguration? explicitConfiguration = null,
+        ChatInput? chat = null)
     {
         var configuration = explicitConfiguration ?? await providerStore.LoadAsync(ct: ct);
         if (!configuration.IsConfigured || configuration.Kind == AiProviderKind.Local)
@@ -444,12 +445,9 @@ public sealed class DeviceAiClient(
 
         var text = configuration.Kind switch
         {
-            AiProviderKind.ZistaraFree => await freeAiBridge.GenerateAsync(
-                $"{systemPrompt}\n\nConversation context JSON:\n{payload}\n\nReply with natural text only.",
-                configuration.Model,
-                ct),
+            AiProviderKind.ZistaraFree => await CallOpenAiCompatibleTextAsync(configuration, systemPrompt, payload, ct, chat),
             AiProviderKind.Gemini => await CallGeminiTextAsync(configuration, systemPrompt, payload, ct),
-            _ => await CallOpenAiCompatibleTextAsync(configuration, systemPrompt, payload, ct)
+            _ => await CallOpenAiCompatibleTextAsync(configuration, systemPrompt, payload, ct, chat)
         };
 
         if (string.IsNullOrWhiteSpace(text))
@@ -471,7 +469,7 @@ public sealed class DeviceAiClient(
                 ["responseMode"] = "text"
             },
             ct: ct);
-        return new ProviderTextResult(text.Trim(), configuration.DisplayName);
+        return new ProviderTextResult(text.Trim(), RuntimeProviderName(configuration));
     }
 
     private async Task<string> CallGeminiTextAsync(
@@ -532,27 +530,41 @@ public sealed class DeviceAiClient(
         AiProviderConfiguration configuration,
         string systemPrompt,
         string payload,
-        CancellationToken ct)
+        CancellationToken ct,
+        ChatInput? chat = null)
     {
-        var endpoint = $"{configuration.BaseUrl.TrimEnd('/')}/chat/completions";
-        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        if (!string.IsNullOrWhiteSpace(configuration.ApiKey))
+        // With a chat input, earlier turns are sent as real chat messages and the context goes into the
+        // system prompt; otherwise the whole payload is a single user message.
+        var messages = new List<object>();
+        if (chat is null)
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", configuration.ApiKey);
+            messages.Add(new { role = "system", content = systemPrompt });
+            messages.Add(new { role = "user", content = payload });
+        }
+        else
+        {
+            messages.Add(new
+            {
+                role = "system",
+                content = $"{systemPrompt}\n\nCurrent context (JSON, use only when relevant):\n{chat.ContextJson}"
+            });
+            foreach (var turn in chat.History.TakeLast(6))
+            {
+                messages.Add(new
+                {
+                    role = turn.Role.Equals("assistant", StringComparison.OrdinalIgnoreCase) ? "assistant" : "user",
+                    content = turn.Text
+                });
+            }
+            messages.Add(new { role = "user", content = chat.Message });
         }
 
-        request.Content = JsonContent.Create(new
+        using var response = await SendChatAsync(configuration, new
         {
             model = configuration.Model,
             temperature = 0.55,
-            messages = new[]
-            {
-                new { role = "system", content = systemPrompt },
-                new { role = "user", content = payload }
-            }
-        });
-
-        using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            messages
+        }, ct);
         var body = await response.Content.ReadAsStringAsync(ct);
         if (!response.IsSuccessStatusCode)
         {
@@ -614,7 +626,7 @@ public sealed class DeviceAiClient(
 
         var json = configuration.Kind switch
         {
-            AiProviderKind.ZistaraFree => await freeAiBridge.GenerateAsync(combined, configuration.Model, ct),
+            AiProviderKind.ZistaraFree => await CallOpenAiCompatibleAsync(configuration, combined, ct),
             AiProviderKind.Gemini => await CallGeminiAsync(configuration, combined, ct),
             _ => await CallOpenAiCompatibleAsync(configuration, combined, ct)
         };
@@ -635,7 +647,7 @@ public sealed class DeviceAiClient(
                 ["durationMs"] = (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds
             },
             ct: ct);
-        return new ProviderResult<T>(value, configuration.DisplayName);
+        return new ProviderResult<T>(value, RuntimeProviderName(configuration));
     }
 
     private async Task<string> CallGeminiAsync(
@@ -706,14 +718,7 @@ public sealed class DeviceAiClient(
         string prompt,
         CancellationToken ct)
     {
-        var endpoint = $"{configuration.BaseUrl.TrimEnd('/')}/chat/completions";
-        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        if (!string.IsNullOrWhiteSpace(configuration.ApiKey))
-        {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", configuration.ApiKey);
-        }
-
-        request.Content = JsonContent.Create(new
+        using var response = await SendChatAsync(configuration, new
         {
             model = configuration.Model,
             temperature = 0.2,
@@ -722,9 +727,7 @@ public sealed class DeviceAiClient(
                 new { role = "system", content = "Return one valid JSON object only." },
                 new { role = "user", content = prompt }
             }
-        });
-
-        using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        }, ct);
         var body = await response.Content.ReadAsStringAsync(ct);
         if (!response.IsSuccessStatusCode)
         {
@@ -751,6 +754,59 @@ public sealed class DeviceAiClient(
         }
 
         throw new InvalidOperationException("The provider returned an unsupported response format.");
+    }
+
+    // The built-in free AI is reached over networks that sometimes drop DNS or stall, so it gets
+    // a few quick retries on connection-level failures. HTTP errors are never retried.
+    private async Task<HttpResponseMessage> SendChatAsync(
+        AiProviderConfiguration configuration,
+        object payload,
+        CancellationToken ct)
+    {
+        var endpoint = $"{configuration.BaseUrl.TrimEnd('/')}/chat/completions";
+        var attempts = configuration.Kind == AiProviderKind.ZistaraFree ? 3 : 1;
+
+        for (var attempt = 1; ; attempt++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            {
+                Content = JsonContent.Create(payload)
+            };
+            AddAuth(request, configuration);
+
+            using var attemptTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            attemptTimeout.CancelAfter(TimeSpan.FromSeconds(attempts > 1 ? 30 : 60));
+            try
+            {
+                return await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, attemptTimeout.Token);
+            }
+            catch (Exception ex) when (
+                attempt < attempts &&
+                !ct.IsCancellationRequested &&
+                ex is HttpRequestException or TaskCanceledException)
+            {
+                await diagnostics.LogAsync(
+                    DiagnosticLevel.Warning,
+                    "AI",
+                    "ProviderRetry",
+                    ex.Message,
+                    new Dictionary<string, object?> { ["attempt"] = attempt, ["provider"] = configuration.Kind },
+                    ct: ct);
+                await Task.Delay(TimeSpan.FromSeconds(attempt * 2), ct);
+            }
+        }
+    }
+
+    private static void AddAuth(HttpRequestMessage request, AiProviderConfiguration configuration)
+    {
+        if (configuration.Kind == AiProviderKind.ZistaraFree)
+        {
+            request.Headers.TryAddWithoutValidation("x-zistara-install", ZistaraEndpoints.InstallId);
+        }
+        else if (!string.IsNullOrWhiteSpace(configuration.ApiKey))
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", configuration.ApiKey);
+        }
     }
 
     private static IReadOnlyList<PlanningItem> ValidatePlan(
@@ -1211,6 +1267,18 @@ public sealed class DeviceAiClient(
         return string.Empty;
     }
 
+    private static string RuntimeProviderName(AiProviderConfiguration configuration) => configuration.Kind switch
+    {
+        AiProviderKind.ZistaraFree => "Zistara Free AI",
+        AiProviderKind.Gemini => "Gemini",
+        AiProviderKind.OpenAI => "OpenAI",
+        AiProviderKind.OpenRouter => "OpenRouter",
+        AiProviderKind.Cloudflare => "Cloudflare Workers AI",
+        AiProviderKind.Ollama => "Ollama",
+        AiProviderKind.CustomOpenAiCompatible => "Custom OpenAI-compatible",
+        _ => "Local rules"
+    };
+
     private static string SafeHost(string baseUrl) =>
         baseUrl.StartsWith("puter://", StringComparison.OrdinalIgnoreCase)
             ? "puter.com"
@@ -1222,7 +1290,7 @@ public sealed class DeviceAiClient(
     private void SetConnected(AiProviderConfiguration configuration)
     {
         _current = new AiRuntimeSnapshot(
-            configuration.DisplayName,
+            RuntimeProviderName(configuration),
             configuration.Model,
             true,
             false,
@@ -1328,6 +1396,10 @@ public sealed class DeviceAiClient(
         public int? HttpStatus { get; } = httpStatus;
     }
 
+    private sealed record ChatInput(
+        string ContextJson,
+        IReadOnlyList<AssistantConversationTurn> History,
+        string Message);
     private sealed record ProviderResult<T>(T Value, string Provider);
     private sealed record ProviderTextResult(string Text, string Provider);
     private sealed record ConnectionDto(bool Ok, string Message);

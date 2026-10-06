@@ -46,6 +46,43 @@ public sealed class TaskService(ITaskRepository tasks, IClock clock)
         await tasks.UpsertAsync(item, ct);
     }
 
+    /// <summary>Creates a task for a specific local day, optionally at an exact local time.</summary>
+    public async Task<TaskItem> CreatePlannedAsync(
+        string title,
+        DateOnly day,
+        TimeOnly? time,
+        CancellationToken ct = default)
+    {
+        var due = LocalDayTime.EndOfDay(clock, day);
+        var item = new TaskItem(title, TaskPriority.Medium, clock.UtcNow, due);
+        if (time.HasValue)
+        {
+            item.Reschedule(due, LocalDayTime.ToUtc(clock, day, time.Value), clock.UtcNow);
+        }
+        await tasks.UpsertAsync(item, ct);
+        return item;
+    }
+
+    /// <summary>
+    /// Moves a task to a local day and, optionally, an exact time. A null day removes both the date and the time.
+    /// </summary>
+    public async Task ScheduleAsync(Guid id, DateOnly? day, TimeOnly? time, CancellationToken ct = default)
+    {
+        var item = await tasks.GetByIdAsync(id, ct) ?? throw new KeyNotFoundException("Task not found.");
+        if (day is null)
+        {
+            item.Reschedule(null, null, clock.UtcNow);
+        }
+        else
+        {
+            item.Reschedule(
+                LocalDayTime.EndOfDay(clock, day.Value),
+                time.HasValue ? LocalDayTime.ToUtc(clock, day.Value, time.Value) : null,
+                clock.UtcNow);
+        }
+        await tasks.UpsertAsync(item, ct);
+    }
+
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
     {
         var item = await tasks.GetByIdAsync(id, ct) ?? throw new KeyNotFoundException("Task not found.");

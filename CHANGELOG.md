@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.9 - Daily list, task times, and a working free AI
+
+- Today is now a real daily list: today, tomorrow, and later/no-date lists with one-tap ticking, a progress count, a done-today list, and unfinished work from earlier days carried into today instead of disappearing.
+- Added quick add on Today ("for today" / "for tomorrow") with an optional start time, and move-to-today / move-to-tomorrow actions.
+- Tasks now have an optional exact start time (`ScheduledStartUtc`, stored in UTC, converted with the device time zone and daylight-saving aware). The task editor has a start-time field and the task list shows the time. This is the foundation for reminders; no notification is sent yet.
+- Persian users now see the Solar Hijri date and weekday on Today.
+- Removed the dead OpenCode/Puter free-AI backends. Zistara Free AI now calls a small Cloudflare Workers AI proxy (`server/ai-proxy`) that needs no third-party key, limits each install to 60 requests per day, and works with a swappable model. The app retries dropped connections and sends earlier chat turns as real messages so replies stop echoing the user.
+- Added the core of the Memory Vault: memories as Obsidian-compatible Markdown files with two-way sync, tombstone-to-trash on delete, and relevance-based retrieval for Persian and English. It is not wired into the UI yet.
+- New app icon and splash screen: a sprout inside a ring of eight dots (the eight Life Wheel areas).
+- Added docs/PRODUCT_STRATEGY.fa.md with the product gap analysis, researched design rules, and phased roadmap.
+- Schema version 10; updated MAUI version metadata to 0.3.9 / build 16.
+
+## 0.3.8.2 - Free AI stabilization and trustworthy capture
+
+- Replaced the active Puter/gpt-5.4-nano free path with the replaceable Zistara Free AI Beta test backend using `hy3-free` through the OpenCode Zen OpenAI-compatible endpoint.
+- Kept BYOK providers while simplifying normal Free AI setup and hiding backend model details from ordinary product flow.
+- Connection tests now exercise both structured and text requests, and Ask Zistara reports provider failure instead of generating a fake local conversation response.
+- Actionable chat messages can enter narrative capture after a successful AI reply and show an undoable receipt.
+- Added evidence/state/Habit guards before AI-generated narrative changes are auto-applied, while preserving semantic duplicate matching and short safe titles.
+- Reduced Ask Zistara cloud context to four recent turns plus only locally matched relevant tasks, goals, habits, memories, or Life Wheel data.
+- Added delete-one and clear-all actions to My Captures using soft deletion; already-created tasks and habits are intentionally preserved.
+- Added root-route back history for secondary Shell pages.
+- Included the null-safe legacy receipt fix and corrected Habit candidate ordering from the 0.3.8.1 test cycle.
+- Updated MAUI version metadata to 0.3.8.2 / build 15.
+
 ## 0.3.8.1 - Narrative actions, duplicate protection, and calmer navigation
 
 - Reworked quick capture into a narrative-to-plan engine that can complete an existing task or habit, mark a blocked attempt, keep an unfinished intention open, log a completed unplanned activity, or create a new item only when needed.

@@ -59,6 +59,30 @@ public sealed partial class BrainDumpViewModel(
         await LoadCoreAsync();
     });
 
+
+    [RelayCommand]
+    private Task DeleteAsync(CaptureHistoryDisplayItem? item) => RunAsync(async () =>
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        await service.DeleteCaptureAsync(item.EntryId);
+        ResultText = text["CaptureDeleted"];
+        HasResult = true;
+        await LoadCoreAsync();
+    });
+
+    [RelayCommand]
+    private Task ClearAllAsync() => RunAsync(async () =>
+    {
+        await service.ClearCapturesAsync();
+        ResultText = text["AllCapturesCleared"];
+        HasResult = true;
+        await LoadCoreAsync();
+    });
+
     [RelayCommand]
     private Task RefreshAsync() => LoadAsync();
 

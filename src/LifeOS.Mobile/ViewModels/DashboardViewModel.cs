@@ -11,12 +11,20 @@ using Microsoft.Maui.ApplicationModel;
 
 namespace LifeOS.Mobile.ViewModels;
 
-public sealed record TodayTaskItem(
+/// <summary>One row in the Today, Tomorrow, Later or Done lists.</summary>
+public sealed record BoardItem(
     Guid Id,
     string Title,
+    TimeOnly? Time,
     string Meta,
-    TaskPriority Priority,
-    bool IsAiSuggested);
+    bool IsDone)
+{
+    public string CheckGlyph => IsDone ? "☑" : "☐";
+    public TextDecorations Decorations => IsDone ? TextDecorations.Strikethrough : TextDecorations.None;
+    public string TimeText => Time.HasValue ? Time.Value.ToString("HH:mm") : string.Empty;
+    public bool HasTime => Time.HasValue;
+    public bool HasMeta => !string.IsNullOrEmpty(Meta);
+}
 
 public sealed record ReturnReviewItem(
     Guid Id,
@@ -35,24 +43,22 @@ public sealed record CaptureReceiptDisplayItem(
 public sealed partial class DashboardViewModel(
     TaskService tasks,
     NarrativeCaptureService narrativeCapture,
-    DailyPlannerService planner,
     ISpeechToTextService speech,
-    TodayPriorityStore priorityStore,
     GrowthFeedbackService growth,
     IClock clock,
     LocalizationService text,
     IAiRuntimeStatus aiStatus,
     IAiProviderStore providerStore,
-    LifeContextService lifeContext,
-    PuterAiBridgeService freeAiBridge,
-    PersonalAssistantContextBuilder assistantContext,
-    DeviceAiClient aiClient) : BaseViewModel
+    LifeContextService lifeContext) : BaseViewModel
 {
     private bool _returnFlowHandled;
     private IReadOnlyList<TaskItem> _openTasks = Array.Empty<TaskItem>();
     private Guid? _latestCaptureEntryId;
 
-    public ObservableCollection<TodayTaskItem> ImportantTasks { get; } = new();
+    public ObservableCollection<BoardItem> TodayItems { get; } = new();
+    public ObservableCollection<BoardItem> DoneItems { get; } = new();
+    public ObservableCollection<BoardItem> TomorrowItems { get; } = new();
+    public ObservableCollection<BoardItem> LaterItems { get; } = new();
     public ObservableCollection<ReturnReviewItem> ReturnItems { get; } = new();
     public ObservableCollection<CaptureReceiptDisplayItem> CaptureReceiptItems { get; } = new();
 
@@ -63,29 +69,32 @@ public sealed partial class DashboardViewModel(
     [ObservableProperty] private string _captureStatus = string.Empty;
     [ObservableProperty] private string _voiceStatus = string.Empty;
     [ObservableProperty] private bool _canUseVoice;
-    [ObservableProperty] private bool _hasImportantTasks;
     [ObservableProperty] private bool _showWelcomeBack;
     [ObservableProperty] private double _treeProgress = .08;
     [ObservableProperty] private string _treeStatus = string.Empty;
     [ObservableProperty] private int _treePulseToken;
-    [ObservableProperty] private string _priorityStatus = string.Empty;
-    [ObservableProperty] private bool _showFreeAiActivation;
-    [ObservableProperty] private string _todaySummary = string.Empty;
-    [ObservableProperty] private bool _hasTodaySummary;
     [ObservableProperty] private string _captureReceiptSummary = string.Empty;
     [ObservableProperty] private bool _hasCaptureReceipt;
     [ObservableProperty] private bool _canUndoCaptureReceipt;
 
-    [RelayCommand]
-    public Task LoadAsync() => RunAsync(LoadCoreAsync);
+    [ObservableProperty] private string _todayProgressText = string.Empty;
+    [ObservableProperty] private bool _showTodayEmpty;
+    [ObservableProperty] private bool _hasDoneItems;
+    [ObservableProperty] private bool _showDone;
+    [ObservableProperty] private string _doneTitle = string.Empty;
+    [ObservableProperty] private bool _hasTomorrow;
+    [ObservableProperty] private bool _showTomorrow;
+    [ObservableProperty] private string _tomorrowTitle = string.Empty;
+    [ObservableProperty] private bool _hasLater;
+    [ObservableProperty] private bool _showLater;
+    [ObservableProperty] private string _laterTitle = string.Empty;
+
+    [ObservableProperty] private string _quickAddTitle = string.Empty;
+    [ObservableProperty] private bool _quickAddHasTime;
+    [ObservableProperty] private TimeSpan _quickAddTime = new(9, 0, 0);
 
     [RelayCommand]
-    private Task BuildTodaySummaryAsync() => RunAsync(async () =>
-    {
-        var context = await assistantContext.BuildAsync();
-        TodaySummary = await aiClient.SummarizeTodayAsync(context, text.Language);
-        HasTodaySummary = !string.IsNullOrWhiteSpace(TodaySummary);
-    });
+    public Task LoadAsync() => RunAsync(LoadCoreAsync);
 
     [RelayCommand]
     private Task CaptureAsync() => RunAsync(async () =>
@@ -175,21 +184,28 @@ public sealed partial class DashboardViewModel(
         await LoadTasksAsync();
     });
 
+    /// <summary>Ticks a task off, or reopens it when it is already done.</summary>
     [RelayCommand]
-    private Task CompleteImportantTaskAsync(TodayTaskItem? item) => RunAsync(async () =>
+    private Task ToggleTaskAsync(BoardItem? item) => RunAsync(async () =>
     {
         if (item is null)
         {
             return;
         }
 
-        await tasks.SetStatusAsync(item.Id, WorkItemStatus.Completed);
-        priorityStore.Remove(item.Id);
-        lifeContext.MarkMeaningfulActivity();
-        if (growth.RecordImportantTask(item.Id))
+        if (item.IsDone)
         {
-            TreePulseToken++;
-            await growth.PlayAsync();
+            await tasks.SetStatusAsync(item.Id, WorkItemStatus.Pending);
+        }
+        else
+        {
+            await tasks.SetStatusAsync(item.Id, WorkItemStatus.Completed);
+            lifeContext.MarkMeaningfulActivity();
+            if (growth.RecordImportantTask(item.Id))
+            {
+                TreePulseToken++;
+                await growth.PlayAsync();
+            }
         }
 
         await LoadTasksAsync();
@@ -197,29 +213,28 @@ public sealed partial class DashboardViewModel(
     });
 
     [RelayCommand]
-    private Task SuggestPrioritiesAsync() => RunAsync(async () =>
-    {
-        var generated = await planner.GenerateAsync(text.Language);
-        var taskIds = _openTasks.Select(x => x.Id).ToHashSet();
-        var suggested = generated.Items
-            .OrderBy(x => x.Rank)
-            .Select(x => x.SourceEntityId)
-            .Where(taskIds.Contains)
-            .Distinct()
-            .Take(3)
-            .ToArray();
+    private Task MoveToTodayAsync(BoardItem? item) => MoveAsync(item, clock.LocalToday);
 
-        if (suggested.Length == 0)
-        {
-            suggested = SelectDefaultTasks(_openTasks).Select(x => x.Id).Take(3).ToArray();
-        }
+    [RelayCommand]
+    private Task MoveToTomorrowAsync(BoardItem? item) => MoveAsync(item, clock.LocalToday.AddDays(1));
 
-        priorityStore.Set(suggested);
-        PriorityStatus = generated.Plan.GenerationSource == PlanGenerationSource.ArtificialIntelligence
-            ? text["PrioritiesSuggestedByAi"]
-            : text["PrioritiesSuggestedLocally"];
-        await LoadTasksAsync(aiSuggestedIds: suggested.ToHashSet());
-    });
+    [RelayCommand]
+    private Task QuickAddTodayAsync() => QuickAddAsync(clock.LocalToday);
+
+    [RelayCommand]
+    private Task QuickAddTomorrowAsync() => QuickAddAsync(clock.LocalToday.AddDays(1));
+
+    [RelayCommand]
+    private void ToggleQuickAddTime() => QuickAddHasTime = !QuickAddHasTime;
+
+    [RelayCommand]
+    private void ToggleDone() => ShowDone = !ShowDone;
+
+    [RelayCommand]
+    private void ToggleTomorrow() => ShowTomorrow = !ShowTomorrow;
+
+    [RelayCommand]
+    private void ToggleLater() => ShowLater = !ShowLater;
 
     [RelayCommand]
     private Task ReturnToTodayAsync(ReturnReviewItem? item) => RunAsync(async () =>
@@ -229,7 +244,7 @@ public sealed partial class DashboardViewModel(
             return;
         }
 
-        priorityStore.Add(item.Id);
+        await tasks.ScheduleAsync(item.Id, clock.LocalToday, null);
         RemoveReturnItem(item.Id);
         await LoadTasksAsync();
     });
@@ -253,7 +268,6 @@ public sealed partial class DashboardViewModel(
         }
 
         await tasks.DeleteAsync(item.Id);
-        priorityStore.Remove(item.Id);
         RemoveReturnItem(item.Id);
         await LoadTasksAsync();
     });
@@ -266,10 +280,39 @@ public sealed partial class DashboardViewModel(
         ReturnItems.Clear();
     }
 
+    private Task MoveAsync(BoardItem? item, DateOnly day) => RunAsync(async () =>
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        await tasks.ScheduleAsync(item.Id, day, item.Time);
+        await LoadTasksAsync();
+    });
+
+    private Task QuickAddAsync(DateOnly day) => RunAsync(async () =>
+    {
+        var title = QuickAddTitle?.Trim();
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            throw new InvalidOperationException(text["QuickAddTitleRequired"]);
+        }
+
+        TimeOnly? time = QuickAddHasTime ? TimeOnly.FromTimeSpan(QuickAddTime) : null;
+        await tasks.CreatePlannedAsync(title, day, time);
+        QuickAddTitle = string.Empty;
+        QuickAddHasTime = false;
+        lifeContext.MarkMeaningfulActivity();
+        await LoadTasksAsync();
+    });
+
     private async Task LoadCoreAsync()
     {
         var context = lifeContext.GetSnapshot();
-        TodayDate = context.LocalNow.ToString(text.IsPersian ? "yyyy/MM/dd" : "ddd, MMM d");
+        TodayDate = text.IsPersian
+            ? PersianDateFormatter.Format(clock.LocalToday)
+            : context.LocalNow.ToString("dddd, MMM d");
         WelcomeMessage = context.DaysSinceLastVisit >= 3
             ? text["WelcomeBackGentleTitle"]
             : lifeContext.BuildWelcomeMessage(text.IsPersian);
@@ -278,53 +321,72 @@ public sealed partial class DashboardViewModel(
         var provider = await providerStore.LoadAsync();
         var runtime = aiStatus.Current;
         AiStatusText = provider.Kind == AiProviderKind.ZistaraFree
-            ? text["FreeAiNoInternalLimitStatus"]
+            ? text["FreeAiBetaStatus"]
             : runtime.IsAiConnected
                 ? $"{runtime.ProviderName} / {runtime.Model}"
                 : text["LocalFallback"];
-        ShowFreeAiActivation = provider.Kind == AiProviderKind.ZistaraFree &&
-            !freeAiBridge.Current.IsAuthenticated;
 
         await LoadTasksAsync();
         UpdateReturnFlow(context.DaysSinceLastVisit);
         UpdateTree();
     }
 
-    private async Task LoadTasksAsync(HashSet<Guid>? aiSuggestedIds = null)
+    private async Task LoadTasksAsync()
     {
-        _openTasks = (await tasks.GetAllAsync(false))
-            .Where(x => x.Status is not WorkItemStatus.Completed and not WorkItemStatus.Canceled)
+        var all = await tasks.GetAllAsync(true);
+        _openTasks = all
+            .Where(x => !x.IsDeleted && x.Status is not WorkItemStatus.Completed and not WorkItemStatus.Canceled)
             .ToArray();
 
-        var selectedIds = priorityStore.Get();
-        var byId = _openTasks.ToDictionary(x => x.Id);
-        var selected = selectedIds
-            .Where(byId.ContainsKey)
-            .Select(x => byId[x])
-            .ToList();
+        var board = TodayBoardBuilder.Build(all, clock);
+        Replace(TodayItems, board.Today.Select(x => ToItem(x, false)));
+        Replace(DoneItems, board.DoneToday.Select(x => ToItem(x, true)));
+        Replace(TomorrowItems, board.Tomorrow.Select(x => ToItem(x, false)));
+        Replace(LaterItems, board.Later.Select(x => ToItem(x, false)));
 
-        foreach (var candidate in SelectDefaultTasks(_openTasks))
+        TodayProgressText = board.TodayTotal == 0
+            ? string.Empty
+            : string.Format(text["TodayProgressFormat"], board.TodayDone, board.TodayTotal);
+        ShowTodayEmpty = board.TodayTotal == 0;
+        HasDoneItems = DoneItems.Count > 0;
+        DoneTitle = $"{text["DoneTodayList"]} ({DoneItems.Count})";
+        HasTomorrow = TomorrowItems.Count > 0;
+        TomorrowTitle = $"{text["TomorrowList"]} ({TomorrowItems.Count})";
+        HasLater = LaterItems.Count > 0;
+        LaterTitle = $"{text["LaterList"]} ({LaterItems.Count})";
+    }
+
+    private BoardItem ToItem(BoardTask value, bool isDone) =>
+        new(value.Task.Id, value.Task.Title, value.Time, BuildMeta(value), isDone);
+
+    private string BuildMeta(BoardTask value)
+    {
+        var parts = new List<string>();
+        var task = value.Task;
+        if (task.Status == WorkItemStatus.Blocked)
         {
-            if (selected.Count >= 3)
-            {
-                break;
-            }
-            if (selected.All(x => x.Id != candidate.Id))
-            {
-                selected.Add(candidate);
-            }
+            parts.Add(text["Blocked"]);
+        }
+        else if (task.Status == WorkItemStatus.Deferred)
+        {
+            parts.Add(text["Deferred"]);
         }
 
-        priorityStore.Set(selected.Select(x => x.Id));
-        Replace(
-            ImportantTasks,
-            selected.Take(3).Select(x => new TodayTaskItem(
-                x.Id,
-                x.Title,
-                BuildTaskMeta(x),
-                x.Priority,
-                aiSuggestedIds?.Contains(x.Id) == true)));
-        HasImportantTasks = ImportantTasks.Count > 0;
+        if (task.Priority >= TaskPriority.High)
+        {
+            parts.Add(PriorityTitle(task.Priority));
+        }
+
+        if (value.IsCarriedOver)
+        {
+            parts.Add(text["CarriedFromBefore"]);
+        }
+        else if (value.Day is { } day && day > clock.LocalToday.AddDays(1))
+        {
+            parts.Add(text.IsPersian ? PersianDateFormatter.Format(day, includeWeekday: false) : day.ToString("yyyy/MM/dd"));
+        }
+
+        return string.Join(" • ", parts);
     }
 
     private IEnumerable<TaskItem> SelectDefaultTasks(IEnumerable<TaskItem> values) =>

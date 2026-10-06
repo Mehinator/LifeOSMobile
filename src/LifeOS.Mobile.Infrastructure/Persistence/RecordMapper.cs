@@ -20,6 +20,7 @@ internal static class RecordMapper
         CompletedAtUtcMs=Ms(x.CompletedAtUtc), SortOrder=x.SortOrder,
         EstimatedMinutes=x.EstimatedMinutes, MinimumSessionMinutes=x.MinimumSessionMinutes, CanBeSplit=x.CanBeSplit,
         PreferredTimeOfDay=(int)x.PreferredTimeOfDay, RequiredEnergy=(int)x.RequiredEnergy,
+        ScheduledStartUtcMs=Ms(x.ScheduledStartUtc),
         CreatedAtUtcMs=Ms(x.CreatedAtUtc), UpdatedAtUtcMs=Ms(x.UpdatedAtUtc), DeletedAtUtcMs=Ms(x.DeletedAtUtc)
     };
     public static TaskItem ToDomain(this TaskRecord x)
@@ -44,7 +45,8 @@ internal static class RecordMapper
             isLegacyPlanningRow || x.CanBeSplit,
             x.MinimumSessionMinutes <= 0 ? 10 : x.MinimumSessionMinutes,
             (PreferredTimeOfDay)x.PreferredTimeOfDay,
-            isLegacyPlanningRow ? EnergyRequirement.Medium : (EnergyRequirement)x.RequiredEnergy);
+            isLegacyPlanningRow ? EnergyRequirement.Medium : (EnergyRequirement)x.RequiredEnergy,
+            Dt(x.ScheduledStartUtcMs));
     }
 
     public static GoalRecord ToRecord(this Goal x) => new()

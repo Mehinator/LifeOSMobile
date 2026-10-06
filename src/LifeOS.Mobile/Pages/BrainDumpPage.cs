@@ -26,6 +26,19 @@ public sealed class BrainDumpPage : ContentPage
 
         var refresh = Ui.Small(text["Refresh"]);
         refresh.Command = vm.RefreshCommand;
+        var clearAll = Ui.Small(text["ClearAllCaptures"]);
+        clearAll.Clicked += async (_, _) =>
+        {
+            var confirmed = await DisplayAlert(
+                text["ClearAllCaptures"],
+                text["ClearAllCapturesConfirm"],
+                text["Delete"],
+                text["Cancel"]);
+            if (confirmed)
+            {
+                await vm.ClearAllCommand.ExecuteAsync(null);
+            }
+        };
 
         var recent = new CollectionView
         {
@@ -46,10 +59,31 @@ public sealed class BrainDumpPage : ContentPage
                 undo.Command = vm.UndoCommand;
                 undo.SetBinding(Button.CommandParameterProperty, ".");
                 undo.SetBinding(IsVisibleProperty, nameof(CaptureHistoryDisplayItem.CanUndo));
+                var delete = Ui.Small(text["DeleteCapture"]);
+                delete.Clicked += async (sender, _) =>
+                {
+                    if (sender is not Button button || button.BindingContext is not CaptureHistoryDisplayItem current)
+                    {
+                        return;
+                    }
+                    var confirmed = await DisplayAlert(
+                        text["DeleteCapture"],
+                        text["DeleteCaptureConfirm"],
+                        text["Delete"],
+                        text["Cancel"]);
+                    if (confirmed)
+                    {
+                        await vm.DeleteCommand.ExecuteAsync(current);
+                    }
+                };
                 return Ui.Card(new VerticalStackLayout
                 {
                     Spacing = 6,
-                    Children = { raw, time, summary, destinations, undo }
+                    Children =
+                    {
+                        raw, time, summary, destinations,
+                        new HorizontalStackLayout { Spacing = 8, Children = { undo, delete } }
+                    }
                 });
             })
         };
@@ -86,7 +120,7 @@ public sealed class BrainDumpPage : ContentPage
         root.Add(new HorizontalStackLayout
         {
             Spacing = 8,
-            Children = { Ui.Label(text["RecentEntries"], 18, true), refresh, busy }
+            Children = { Ui.Label(text["RecentEntries"], 18, true), refresh, clearAll, busy }
         }, 0, 3);
         root.Add(recent, 0, 4);
         Content = root;

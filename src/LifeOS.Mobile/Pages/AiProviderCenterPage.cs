@@ -10,8 +10,7 @@ public sealed class AiProviderCenterPage : ContentPage
 
     public AiProviderCenterPage(
         AiProviderCenterViewModel vm,
-        LocalizationService text,
-        PuterAiBridgeService freeAiBridge)
+        LocalizationService text)
     {
         _vm = vm;
         BindingContext = vm;
@@ -155,14 +154,16 @@ public sealed class AiProviderCenterPage : ContentPage
                 Ui.ErrorLabel()
             }
         });
+        personalForm.SetBinding(IsVisibleProperty, nameof(AiProviderCenterViewModel.IsPersonalMode));
 
         var freeStatus = Ui.Label(string.Empty, 14, true);
         freeStatus.SetBinding(Label.TextProperty, nameof(AiProviderCenterViewModel.FreeAiStatus));
         var freeQuota = Ui.Secondary(string.Empty, 12);
         freeQuota.SetBinding(Label.TextProperty, nameof(AiProviderCenterViewModel.FreeAiQuotaText));
-        var refreshFree = Ui.Small(text["Refresh"]);
-        refreshFree.Command = vm.RefreshFreeAiCommand;
-        var freeBridgeView = new PuterAiBridgeView(freeAiBridge);
+        var testFree = Ui.Outline(text["TestConnection"]);
+        testFree.Command = vm.TestCommand;
+        var usePersonal = Ui.Outline(text["UseMyOwnApi"]);
+        usePersonal.Command = vm.UsePersonalAiCommand;
         var freeCard = Ui.Card(new VerticalStackLayout
         {
             Spacing = 10,
@@ -172,8 +173,7 @@ public sealed class AiProviderCenterPage : ContentPage
                 Ui.Secondary(text["FreeAiDescription"], 13),
                 freeStatus,
                 freeQuota,
-                freeBridgeView,
-                refreshFree,
+                new HorizontalStackLayout { Spacing = 8, Children = { testFree, usePersonal } },
                 Ui.Secondary(text["FreeAiPrivacyNotice"], 11)
             }
         });
