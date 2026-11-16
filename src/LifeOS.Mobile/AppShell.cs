@@ -48,12 +48,14 @@ public sealed class AppShell : Shell
     };
 
     private readonly IServiceProvider _services;
+    private readonly LocalizationService _text;
     private readonly Dictionary<string, Tab> _tabs = new(StringComparer.OrdinalIgnoreCase);
     private readonly TabBar _bar = new();
 
     public AppShell(IServiceProvider services, LocalizationService text)
     {
         _services = services;
+        _text = text;
         Title = text["AppTitle"];
         FlowDirection = text.FlowDirection;
         FlyoutBehavior = FlyoutBehavior.Disabled;
@@ -86,7 +88,9 @@ public sealed class AppShell : Shell
             }
             else if (SecondaryPages.TryGetValue(route, out var pageType))
             {
-                await Navigation.PushAsync((Page)_services.GetRequiredService(pageType));
+                var page = (Page)_services.GetRequiredService(pageType);
+                AddBackBar(page);
+                await Navigation.PushAsync(page);
             }
             else
             {
@@ -103,6 +107,52 @@ public sealed class AppShell : Shell
         {
             AppDiagnostics.Write(DiagnosticLevel.Error, "Navigation", "RouteFailed", ex.Message, exception: ex);
         }
+    }
+
+    /// <summary>
+    /// Puts a clear "Back" button and the page title at the top of a pushed page. The system back arrow on Windows
+    /// sits in the window title bar where it is easy to miss, so the page carries its own.
+    /// </summary>
+    private void AddBackBar(Page page)
+    {
+        SetNavBarIsVisible(page, false);
+        if (page is not ContentPage { Content: { } original } content)
+        {
+            return;
+        }
+
+        var back = Ui.Small(_text.IsPersian ? $"→  {_text["BackButton"]}" : $"←  {_text["BackButton"]}");
+        back.FontFamily = Fonts.SemiBold;
+        back.Clicked += async (_, _) => await Navigation.PopAsync();
+        var title = Ui.Label(page.Title ?? string.Empty, 20, true);
+        title.VerticalOptions = LayoutOptions.Center;
+
+        var bar = new Grid
+        {
+            Padding = new Thickness(16, 12, 16, 4),
+            ColumnSpacing = 12,
+            MaximumWidthRequest = Ui.ContentWidth,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Auto },
+                new ColumnDefinition { Width = GridLength.Star }
+            }
+        };
+        bar.Add(back, 0, 0);
+        bar.Add(title, 1, 0);
+
+        content.Content = null;
+        var layout = new Grid
+        {
+            RowDefinitions =
+            {
+                new RowDefinition { Height = GridLength.Auto },
+                new RowDefinition { Height = GridLength.Star }
+            }
+        };
+        layout.Add(bar, 0, 0);
+        layout.Add(original, 0, 1);
+        content.Content = layout;
     }
 
     private void AddTab(string route, string title, string icon, Page page)
