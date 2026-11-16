@@ -206,8 +206,10 @@ public sealed class LocalizationService(PreferencesSettings settings)
         ["SettingsGroupLook"]="Look and language",["SettingsGroupDay"]="Your day",["SettingsGroupAi"]="AI",["SettingsGroupOther"]="Other",
         ["ApplyLanguage"]="Apply language",
         ["BackButton"]="Back",
+        ["UntimedTasks"]="No set time",["DayTimeline"]="Your day",["DayTimelineHint"]="Tap an hour to add a task at that time.",
+        ["AddShort"]="Add",
         ["TabMore"]="More",["AddTaskHint"]="Write a new task",["AddToToday"]="Add to today",["SetTime"]="Set time",["RemoveTime"]="No time",
-        ["TodayEmptyTitle"]="Nothing planned for today yet",["TodayEmptyHint"]="Write your first task in the box above.",
+        ["TodayEmptyTitle"]="Nothing planned for today yet",["TodayEmptyHint"]="Write your first task in the box below.",
         ["TodayHabitsTitle"]="Today's habits",["TellZistaraTitle"]="Tell Zistara",
         ["TellZistaraHint"]="Write what you did or what you need to do. Zistara ticks existing tasks and adds the new ones.",
         ["TellZistaraPrompt"]="For example: I called the doctor, and tomorrow at 5 I have the gym",["SaveCapture"]="Send to Zistara",
@@ -420,8 +422,10 @@ public sealed class LocalizationService(PreferencesSettings settings)
         ["SettingsGroupLook"]="ظاهر و زبان",["SettingsGroupDay"]="روز تو",["SettingsGroupAi"]="هوش مصنوعی",["SettingsGroupOther"]="سایر",
         ["ApplyLanguage"]="اعمال زبان",
         ["BackButton"]="بازگشت",
+        ["UntimedTasks"]="بدون ساعت",["DayTimeline"]="برنامه‌ی روز",["DayTimelineHint"]="روی هر ساعت بزن تا کاری برای همان ساعت بگذاری.",
+        ["AddShort"]="افزودن",
         ["TabMore"]="بیشتر",["AddTaskHint"]="کار تازه‌ات را بنویس",["AddToToday"]="افزودن به امروز",["SetTime"]="تعیین ساعت",["RemoveTime"]="بدون ساعت",
-        ["TodayEmptyTitle"]="هنوز کاری برای امروز نگذاشته‌ای",["TodayEmptyHint"]="اولین کار امروزت را در کادر بالا بنویس.",
+        ["TodayEmptyTitle"]="هنوز کاری برای امروز نگذاشته‌ای",["TodayEmptyHint"]="اولین کار امروزت را در کادر پایین بنویس.",
         ["TodayHabitsTitle"]="عادت‌های امروز",["TellZistaraTitle"]="به زیستارا بگو",
         ["TellZistaraHint"]="بنویس چه کردی یا چه باید بکنی. زیستارا کارهای قبلی را تیک می‌زند و کارهای تازه را اضافه می‌کند.",
         ["TellZistaraPrompt"]="مثلاً: به دکتر زنگ زدم، فردا ساعت ۵ هم باشگاه دارم",["SaveCapture"]="بفرست برای زیستارا",
@@ -513,6 +517,7 @@ public sealed class ThemeService(PreferencesSettings settings)
         resources["SurfaceSubtle"]=dark?Color.FromArgb("#1F2723"):Color.FromArgb("#EFECE4");
         resources["TextPrimary"]=dark?Color.FromArgb("#EEF2EE"):Color.FromArgb("#1C231F");
         resources["TextSecondary"]=dark?Color.FromArgb("#A1ADA6"):Color.FromArgb("#5C6660");
+        resources["AccentTint"]=dark?Color.FromArgb("#1D3329"):Color.FromArgb("#E3F1EA");
         resources["BorderLine"]=dark?Color.FromArgb("#2A332E"):Color.FromArgb("#E4DFD4");
         resources["BorderColor"]=new SolidColorBrush(dark?Color.FromArgb("#2A332E"):Color.FromArgb("#E4DFD4"));
         resources["PrimaryColor"]=dark?Color.FromArgb("#4CC38A"):Color.FromArgb("#1F7A5C");

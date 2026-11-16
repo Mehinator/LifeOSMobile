@@ -2,6 +2,8 @@
 
 ## 0.3.10 - Simple redesign and reminders at the start time
 
+- Today is now a day timeline: tasks sit at their hour, tapping an hour prepares a task at that time, tasks without a time are listed above, and the add box is pinned at the bottom.
+
 - New look: Vazirmatn font, warm neutral surfaces, one green accent, round tick buttons, and Persian digits.
 - Navigation is now five tabs (Today, Tasks, Habits, Zistara, More) instead of a drawer with 17 entries. Other screens open from More with a normal back button.
 - Today was rebuilt around the daily loop: add a task, tick tasks and habits, see tomorrow, tell Zistara what happened. The growth tree, AI status line and extra navigation buttons were removed from it.

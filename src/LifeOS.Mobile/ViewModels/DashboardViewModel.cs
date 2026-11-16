@@ -26,6 +26,12 @@ public sealed record BoardItem(
     public bool HasMeta => !string.IsNullOrEmpty(Meta);
 }
 
+/// <summary>One hour on the Today timeline and the tasks that start in it.</summary>
+public sealed record TimelineRow(int Hour, string HourText, bool IsNow, IReadOnlyList<BoardItem> Items)
+{
+    public bool IsEmpty => Items.Count == 0;
+}
+
 public sealed record ReturnReviewItem(
     Guid Id,
     string Title,
@@ -61,6 +67,7 @@ public sealed partial class DashboardViewModel(
     public ObservableCollection<BoardItem> TomorrowItems { get; } = new();
     public ObservableCollection<BoardItem> LaterItems { get; } = new();
     public ObservableCollection<BoardItem> HabitItems { get; } = new();
+    public ObservableCollection<TimelineRow> Timeline { get; } = new();
     public ObservableCollection<ReturnReviewItem> ReturnItems { get; } = new();
     public ObservableCollection<CaptureReceiptDisplayItem> CaptureReceiptItems { get; } = new();
 
@@ -83,6 +90,8 @@ public sealed partial class DashboardViewModel(
     [ObservableProperty] private bool _showTodayEmpty;
     [ObservableProperty] private double _todayProgress;
     [ObservableProperty] private bool _hasHabits;
+    [ObservableProperty] private bool _hasUntimed;
+    [ObservableProperty] private int _quickAddFocusToken;
     [ObservableProperty] private bool _hasDoneItems;
     [ObservableProperty] private bool _showDone;
     [ObservableProperty] private string _doneTitle = string.Empty;
@@ -365,8 +374,13 @@ public sealed partial class DashboardViewModel(
             .ToArray();
 
         var board = TodayBoardBuilder.Build(all, clock);
-        Replace(TodayItems, board.Today.Select(x => ToItem(x, false)));
-        Replace(DoneItems, board.DoneToday.Select(x => ToItem(x, true)));
+        // Tasks without a time form a short list above the timeline; tasks with a time sit at their hour, done or not.
+        Replace(TodayItems, board.Today.Where(x => !x.Time.HasValue).Select(x => ToItem(x, false)));
+        var done = board.DoneToday.Select(WithTodayTime).ToArray();
+        Replace(DoneItems, done.Where(x => !x.Time.HasValue).Select(x => ToItem(x, true)));
+        HasUntimed = TodayItems.Count > 0;
+        BuildTimeline(board.Today.Where(x => x.Time.HasValue).Select(x => ToItem(x, false))
+            .Concat(done.Where(x => x.Time.HasValue).Select(x => ToItem(x, true))));
         Replace(TomorrowItems, board.Tomorrow.Select(x => ToItem(x, false)));
         Replace(LaterItems, board.Later.Select(x => ToItem(x, false)));
 
@@ -381,6 +395,49 @@ public sealed partial class DashboardViewModel(
         TomorrowTitle = text.Digits($"{text["TomorrowList"]} ({TomorrowItems.Count})");
         HasLater = LaterItems.Count > 0;
         LaterTitle = text.Digits($"{text["LaterList"]} ({LaterItems.Count})");
+    }
+
+    /// <summary>
+    /// One row per hour that matters today: a few fixed marks so the day has a shape, every hour that holds a task,
+    /// and the current hour.
+    /// </summary>
+    private void BuildTimeline(IEnumerable<BoardItem> timed)
+    {
+        var byHour = timed.GroupBy(x => x.Time!.Value.Hour).ToDictionary(x => x.Key, x => x.OrderBy(i => i.Time).ToArray());
+        var now = clock.LocalNow.Hour;
+        var hours = new SortedSet<int>(new[] { 6, 9, 12, 15, 18, 21 });
+        hours.UnionWith(byHour.Keys);
+        hours.Add(now);
+        Replace(Timeline, hours.Select(hour => new TimelineRow(
+            hour,
+            text.Digits($"{hour:00}:00"),
+            hour == now,
+            byHour.TryGetValue(hour, out var items) ? items : Array.Empty<BoardItem>())));
+    }
+
+    /// <summary>A finished task keeps its place on the timeline when it was planned for a time today.</summary>
+    private BoardTask WithTodayTime(BoardTask value)
+    {
+        if (value.Time.HasValue || value.Task.ScheduledStartUtc is not { } start || LocalDayTime.LocalDate(clock, start) != clock.LocalToday)
+        {
+            return value;
+        }
+
+        return value with { Time = LocalDayTime.LocalTime(clock, start) };
+    }
+
+    /// <summary>Tapping an hour on the timeline prepares the add box for a task at that hour.</summary>
+    [RelayCommand]
+    private void PickHour(TimelineRow? row)
+    {
+        if (row is null)
+        {
+            return;
+        }
+
+        QuickAddTime = new TimeSpan(row.Hour, 0, 0);
+        QuickAddHasTime = true;
+        QuickAddFocusToken++;
     }
 
     private BoardItem ToItem(BoardTask value, bool isDone) =>
