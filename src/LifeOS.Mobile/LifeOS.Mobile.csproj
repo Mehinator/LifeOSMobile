@@ -15,8 +15,8 @@
 
     <ApplicationTitle>Zistara</ApplicationTitle>
     <ApplicationId>com.mehranfarashahi.zistara</ApplicationId>
-    <ApplicationDisplayVersion>0.3.9</ApplicationDisplayVersion>
-    <ApplicationVersion>16</ApplicationVersion>
+    <ApplicationDisplayVersion>0.3.10</ApplicationDisplayVersion>
+    <ApplicationVersion>17</ApplicationVersion>
 
     <WindowsPackageType>None</WindowsPackageType>
 
@@ -40,12 +40,15 @@
     <MauiIcon
         Include="Resources\AppIcon\appicon.svg"
         ForegroundFile="Resources\AppIcon\appiconfg.svg"
-        Color="#6C5CE7" />
+        Color="#1F7A5C" />
 
     <MauiSplashScreen
         Include="Resources\Splash\splash.svg"
-        Color="#6C5CE7"
+        Color="#1F7A5C"
         BaseSize="128,128" />
+
+    <MauiFont Include="Resources\Fonts\*" />
+    <MauiImage Include="Resources\Images\*" />
   </ItemGroup>
 
   <ItemGroup>

@@ -99,6 +99,7 @@ public sealed class AskZistaraPage : ContentPage
         var send = Ui.Primary(text["Send"]);
         send.Command = vm.SendCommand;
         send.WidthRequest = 96;
+        send.VerticalOptions = LayoutOptions.End;
         send.SetBinding(
             IsEnabledProperty,
             new Binding(nameof(AskZistaraViewModel.IsBusy), converter: new InverseBoolConverter()));
@@ -115,7 +116,7 @@ public sealed class AskZistaraPage : ContentPage
         composerGrid.Add(input, 0, 0);
         composerGrid.Add(send, 1, 0);
 
-        var clear = Ui.Small(text["Clear"]);
+        var clear = Ui.Link(text["Clear"]);
         clear.Command = vm.ClearConversationCommand;
         var helperRow = new Grid
         {
@@ -132,7 +133,7 @@ public sealed class AskZistaraPage : ContentPage
         {
             Padding = new Thickness(12),
             StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 18 },
+            StrokeShape = new RoundRectangle { CornerRadius = 16 },
             Content = new VerticalStackLayout
             {
                 Spacing = 8,
@@ -157,9 +158,9 @@ public sealed class AskZistaraPage : ContentPage
 
         var contentGrid = new Grid
         {
-            Padding = new Thickness(18, 12, 18, 18),
+            Padding = new Thickness(16, 12, 16, 16),
             RowSpacing = 10,
-            MaximumWidthRequest = 1100,
+            MaximumWidthRequest = Ui.ContentWidth,
             HorizontalOptions = LayoutOptions.Center,
             RowDefinitions =
             {
@@ -181,7 +182,7 @@ public sealed class AskZistaraPage : ContentPage
 
     private Border CreateMessageBubble(LocalizationService text, AskZistaraViewModel vm)
     {
-        var body = Ui.Label(string.Empty, 14);
+        var body = Ui.Label(string.Empty, 15);
         body.FlowDirection = text.FlowDirection;
         body.SetBinding(Label.TextProperty, nameof(AssistantChatMessage.Text));
         body.SetBinding(
@@ -211,9 +212,9 @@ public sealed class AskZistaraPage : ContentPage
         {
             Padding = new Thickness(14, 11),
             Margin = new Thickness(0, 5),
-            MaximumWidthRequest = 760,
+            MaximumWidthRequest = 560,
             StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 18 },
+            StrokeShape = new RoundRectangle { CornerRadius = 16 },
             Content = new VerticalStackLayout
             {
                 Spacing = 6,

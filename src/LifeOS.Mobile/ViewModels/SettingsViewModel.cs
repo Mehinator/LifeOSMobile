@@ -17,14 +17,18 @@ public sealed partial class SettingsViewModel : BaseViewModel
     private readonly ThemeService _theme;
     private readonly IDiagnosticLogger _diagnostics;
     private readonly UserProfileService _profiles;
+    private readonly ReminderService _reminders;
 
     public SettingsViewModel(
         PreferencesSettings settings,
         LocalizationService text,
         ThemeService theme,
         IDiagnosticLogger diagnostics,
-        UserProfileService profiles)
+        UserProfileService profiles,
+        ReminderService reminders)
     {
+        _reminders = reminders;
+        _taskRemindersEnabled = settings.TaskRemindersEnabled;
         _settings = settings;
         _text = text;
         _theme = theme;
@@ -66,6 +70,7 @@ public sealed partial class SettingsViewModel : BaseViewModel
     [ObservableProperty] private bool _diagnosticLoggingEnabled;
     [ObservableProperty] private bool _growthHapticsEnabled;
     [ObservableProperty] private bool _growthSoundEnabled;
+    [ObservableProperty] private bool _taskRemindersEnabled;
     [ObservableProperty] private string _displayName = string.Empty;
     [ObservableProperty] private string _accountTypeLabel = string.Empty;
     [ObservableProperty] private string _profileStatus = string.Empty;
@@ -80,6 +85,11 @@ public sealed partial class SettingsViewModel : BaseViewModel
     partial void OnDiagnosticLoggingEnabledChanged(bool value) => _diagnostics.IsEnabled = value;
     partial void OnGrowthHapticsEnabledChanged(bool value) => _settings.GrowthHapticsEnabled = value;
     partial void OnGrowthSoundEnabledChanged(bool value) => _settings.GrowthSoundEnabled = value;
+    partial void OnTaskRemindersEnabledChanged(bool value)
+    {
+        _settings.TaskRemindersEnabled = value;
+        _ = _reminders.SyncAsync();
+    }
     partial void OnSelectedTimeZoneChanged(TimeZoneChoice? value)
     {
         if (value is not null)

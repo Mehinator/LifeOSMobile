@@ -1,6 +1,6 @@
 # Zistara — Your Personal Life OS
 
-> **Alpha 1 / version 0.3.8.2**
+> **Alpha 1 / version 0.3.10**
 > Created by **Mehran Farashahi — مهران فراشاهی**
 
 Zistara is a local-first personal life system built with .NET MAUI, Clean Architecture, MVVM, SQLite, and replaceable AI providers. It is designed around three trust rules:
@@ -11,9 +11,13 @@ Zistara is a local-first personal life system built with .NET MAUI, Clean Archit
 
 This repository keeps the established technical namespaces (`LifeOS.*`) while the product name displayed to users is **Zistara**.
 
-## Version 0.3.8.2 focus
+## Version 0.3.10 focus
 
-- **Zistara Free AI — Beta** now uses the replaceable `hy3-free` test backend through an OpenAI-compatible OpenCode Zen endpoint; normal users do not need an API key.
+- **Daily list with reminders:** Today/Tomorrow/Later lists with one-tap ticking; a task with a start time reminds you at that time (Android: even when the app is closed; Windows: while Zistara is open) with Done / In 15 min / Tomorrow buttons.
+- **Zistara Free AI** runs on the project's own Cloudflare Workers AI proxy (`server/ai-proxy`); no API key or activation is needed.
+
+## Carried over from 0.3.8.2
+
 - Personal API providers remain available as an advanced/BYOK path.
 - Connection testing verifies both structured JSON and natural-text requests; Ask Zistara never substitutes a fake conversational fallback when the provider fails.
 - Actionable Ask Zistara messages can also flow into the narrative capture engine and show an undoable receipt.
@@ -120,7 +124,7 @@ Convenience scripts remain in `scripts/`.
 
 1. The app opens directly on **Today**.
 2. Capture one thought; the local save completes before any AI request.
-3. To use keyless cloud AI, open Personal AI Connection and press the visible Puter activation button. Activation is optional.
+3. The free cloud AI works without a key or activation. To get a reminder, give a task a start time.
 4. Optionally configure and test a personal provider; its key remains in SecureStorage.
 5. Review one to three important tasks or ask Zistara to help choose them.
 6. Tasks, Goals, Habits, Memory, Atlas, Reports, and the rest of Alpha remain available from secondary navigation.

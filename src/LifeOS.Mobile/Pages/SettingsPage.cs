@@ -16,7 +16,7 @@ public sealed class SettingsPage : ContentPage
 
         var language = new Switch();
         language.SetBinding(Switch.IsToggledProperty, nameof(SettingsViewModel.UsePersian), BindingMode.TwoWay);
-        var apply = Ui.Primary(text["Save"]);
+        var apply = Ui.Outline(text["ApplyLanguage"]);
         apply.Command = vm.ApplyLanguageCommand;
 
         var dark = new Switch();
@@ -37,6 +37,12 @@ public sealed class SettingsPage : ContentPage
         growthSound.SetBinding(
             Switch.IsToggledProperty,
             nameof(SettingsViewModel.GrowthSoundEnabled),
+            BindingMode.TwoWay);
+
+        var taskReminders = new Switch();
+        taskReminders.SetBinding(
+            Switch.IsToggledProperty,
+            nameof(SettingsViewModel.TaskRemindersEnabled),
             BindingMode.TwoWay);
 
         var useCapacityLimit = new Switch();
@@ -71,8 +77,6 @@ public sealed class SettingsPage : ContentPage
             new Binding(nameof(SettingsViewModel.UseDeviceTimeZone), converter: new InverseBoolConverter()));
 
         var profileName = Ui.Entry(text["DisplayName"], nameof(SettingsViewModel.DisplayName));
-        var accountType = Ui.Secondary(string.Empty, 12);
-        accountType.SetBinding(Label.TextProperty, nameof(SettingsViewModel.AccountTypeLabel));
         var saveProfile = Ui.Primary(text["SaveProfile"]);
         saveProfile.Command = vm.SaveProfileCommand;
         var profileStatus = Ui.Secondary(string.Empty, 12);
@@ -80,105 +84,73 @@ public sealed class SettingsPage : ContentPage
 
         var aiCenter = Ui.Outline(text["PersonalAiConnection"]);
         aiCenter.Clicked += (_, _) => Navigate(AppRoutes.AiProviders);
-        var lifeWheel = Ui.Outline(text["EditLifeWheel"]);
-        lifeWheel.Clicked += (_, _) => Navigate(AppRoutes.LifeWheel);
         var diagnostics = Ui.Outline(text["ViewDiagnostics"]);
         diagnostics.Clicked += (_, _) => Navigate(AppRoutes.Diagnostics);
-        var help = Ui.Outline(text["HelpAndGuide"]);
-        help.Clicked += (_, _) => Navigate(AppRoutes.Help);
         var about = Ui.Outline(text["About"]);
         about.Clicked += (_, _) => Navigate(AppRoutes.About);
 
-        Content = new ScrollView
-        {
-            Content = new VerticalStackLayout
+        // Grouped by what the user is trying to change. One green button at most (apply language).
+        saveProfile = Ui.Outline(text["SaveProfile"]);
+        saveProfile.Command = vm.SaveProfileCommand;
+        profileStatus.SetBinding(IsVisibleProperty,
+            new Binding(nameof(SettingsViewModel.ProfileStatus), converter: new NonEmptyStringConverter()));
+
+        Content = Ui.Column(
+            Ui.SectionTitle(text["SettingsGroupLook"]),
+            Ui.Card(new VerticalStackLayout
             {
-                Padding = new Thickness(20, 16, 20, 30),
-                Spacing = 14,
-                MaximumWidthRequest = 900,
-                HorizontalOptions = LayoutOptions.Center,
+                Spacing = 12,
                 Children =
                 {
-                    Ui.Card(new VerticalStackLayout
-                    {
-                        Spacing = 10,
-                        Children =
-                        {
-                            Ui.Label(text["UserProfile"], 18, true),
-                            profileName,
-                            Ui.SettingRow(text["AccountType"], accountType),
-                            Ui.Secondary(text["PersonalAccountOnlyNote"], 11),
-                            saveProfile,
-                            profileStatus
-                        }
-                    }),
-                    Ui.Card(new VerticalStackLayout
-                    {
-                        Spacing = 12,
-                        Children =
-                        {
-                            Ui.SettingRow($"{text["Language"]}: {text["Persian"]}", language),
-                            apply
-                        }
-                    }),
-                    Ui.Card(Ui.SettingRow(text["DarkTheme"], dark)),
-                    Ui.Card(new VerticalStackLayout
-                    {
-                        Spacing = 8,
-                        Children =
-                        {
-                            Ui.SettingRow(text["UseDailyCapacityLimit"], useCapacityLimit),
-                            capacity,
-                            Ui.Secondary(text["DailyCapacityOptionalNote"], 12)
-                        }
-                    }),
-                    Ui.Card(new VerticalStackLayout
-                    {
-                        Spacing = 9,
-                        Children =
-                        {
-                            Ui.SettingRow(text["UseDeviceTimeZone"], useDeviceTimeZone),
-                            timeZone,
-                            Ui.Secondary(text["TimeAuthorityNote"], 12)
-                        }
-                    }),
-                    Ui.Card(new VerticalStackLayout
-                    {
-                        Spacing = 8,
-                        Children =
-                        {
-                            Ui.SettingRow(text["AiConsent"], consent),
-                            Ui.Secondary(text["PrivacyNote"]),
-                            aiCenter
-                        }
-                    }),
-                    Ui.Card(new VerticalStackLayout
-                    {
-                        Spacing = 8,
-                        Children =
-                        {
-                            Ui.Label(text["GrowthFeedbackSettings"], 17, true),
-                            Ui.SettingRow(text["GrowthHaptics"], growthHaptics),
-                            Ui.SettingRow(text["GrowthSound"], growthSound),
-                            Ui.Secondary(text["GrowthFeedbackGentleNote"], 11)
-                        }
-                    }),
-                    Ui.Card(new VerticalStackLayout
-                    {
-                        Spacing = 8,
-                        Children =
-                        {
-                            Ui.SettingRow(text["EnableDiagnostics"], diagnosticLogging),
-                            Ui.Secondary(text["DiagnosticsPrivacyNotice"], 12),
-                            diagnostics
-                        }
-                    }),
-                    lifeWheel,
-                    help,
-                    about
+                    Ui.SettingRow(text["DarkTheme"], dark),
+                    Ui.Hairline(),
+                    Ui.SettingRow($"{text["Language"]}: {text["Persian"]}", language),
+                    apply
                 }
-            }
-        };
+            }),
+            Ui.SectionTitle(text["SettingsGroupDay"]),
+            Ui.Card(new VerticalStackLayout
+            {
+                Spacing = 10,
+                Children =
+                {
+                    Ui.SettingRow(text["TaskReminders"], taskReminders),
+                    Ui.Secondary(text["ReminderSettingsNote"], 12),
+                    Ui.Hairline(),
+                    Ui.SettingRow(text["UseDailyCapacityLimit"], useCapacityLimit),
+                    capacity,
+                    Ui.Secondary(text["DailyCapacityOptionalNote"], 12),
+                    Ui.Hairline(),
+                    Ui.SettingRow(text["UseDeviceTimeZone"], useDeviceTimeZone),
+                    timeZone
+                }
+            }),
+            Ui.SectionTitle(text["SettingsGroupAi"]),
+            Ui.Card(new VerticalStackLayout
+            {
+                Spacing = 10,
+                Children =
+                {
+                    Ui.SettingRow(text["AiConsent"], consent),
+                    Ui.Secondary(text["PrivacyNote"], 12),
+                    aiCenter
+                }
+            }),
+            Ui.SectionTitle(text["UserProfile"]),
+            Ui.Card(new VerticalStackLayout
+            {
+                Spacing = 10,
+                Children = { profileName, saveProfile, profileStatus }
+            }),
+            Ui.SectionTitle(text["SettingsGroupOther"]),
+            Ui.Card(Ui.MoreOptions(text,
+                Ui.SettingRow(text["GrowthHaptics"], growthHaptics),
+                Ui.SettingRow(text["GrowthSound"], growthSound),
+                Ui.Hairline(),
+                Ui.SettingRow(text["EnableDiagnostics"], diagnosticLogging),
+                Ui.Secondary(text["DiagnosticsPrivacyNotice"], 12),
+                diagnostics,
+                about)));
     }
 
     protected override async void OnAppearing()

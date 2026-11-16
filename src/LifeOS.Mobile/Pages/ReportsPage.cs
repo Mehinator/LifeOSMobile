@@ -99,47 +99,36 @@ public sealed class ReportsPage : ContentPage
         periodMetrics.Add(Metric(text["MissedActivities"], Bound(nameof(ReportsViewModel.MissedActivities))), 1, 0);
         periodMetrics.Add(Metric(text["Consistency"], Bound(nameof(ReportsViewModel.HabitConsistency))), 2, 0);
 
-        Content = new ScrollView
-        {
-            Content = new VerticalStackLayout
+        // What happened first, what it means next, and the scoring details last and folded.
+        Content = Ui.Column(
+            Ui.Card(new VerticalStackLayout { Spacing = 10, Children = { periodPicker, range, periodMetrics } }),
+            Ui.SectionTitle(text["Observations"]),
+            Ui.Card(observations),
+            BuildDailySuggestions(text, recommendations),
+            generate,
+            busy,
+            generationStatus,
+            reviewSource,
+            Ui.SectionTitle(text["GoalProgress"]),
+            Ui.Card(Bound(nameof(ReportsViewModel.GoalProgressSummary), 14)),
+            Ui.SectionTitle(text["LifeWheel"]),
+            Ui.Card(new VerticalStackLayout { Spacing = 10, Children = { wheelGrid, openWheel } }),
+            Ui.SectionTitle(text["PerformanceScore"]),
+            Ui.Card(new VerticalStackLayout
             {
-                Padding = new Thickness(18, 12, 18, 30),
-                Spacing = 12,
-                MaximumWidthRequest = 980,
-                HorizontalOptions = LayoutOptions.Center,
+                Spacing = 6,
                 Children =
                 {
-                    Ui.Card(new VerticalStackLayout
-                    {
-                        Spacing = 6,
-                        Children =
-                        {
-                            Ui.Label(text["PerformanceScore"], 20, true),
-                            Bound(nameof(ReportsViewModel.PerformanceScore), 38),
-                            readiness,
-                            confidence,
-                            evidence,
-                            Ui.Secondary(text["PerformanceFormulaHint"], 11)
-                        }
-                    }),
-                    performanceGrid,
-                    Ui.Label(text["LifeWheel"], 22, true),
-                    Ui.Card(new VerticalStackLayout { Spacing = 8, Children = { wheelGrid, openWheel } }),
-                    Ui.Label(text["ReportPeriodSummary"], 22, true),
-                    Ui.Card(new VerticalStackLayout { Spacing = 8, Children = { periodPicker, range, periodMetrics } }),
-                    generate,
-                    busy,
-                    generationStatus,
-                    reviewSource,
-                    Ui.Label(text["GoalProgress"], 18, true),
-                    Ui.Card(Bound(nameof(ReportsViewModel.GoalProgressSummary), 14)),
-                    Ui.Label(text["Observations"], 18, true),
-                    Ui.Card(observations),
-                    BuildDailySuggestions(text, recommendations),
-                    Ui.ErrorLabel()
+                    Bound(nameof(ReportsViewModel.PerformanceScore), 32),
+                    readiness,
+                    Ui.MoreOptions(text,
+                        confidence,
+                        evidence,
+                        performanceGrid,
+                        Ui.Secondary(text["PerformanceFormulaHint"], 12))
                 }
-            }
-        };
+            }),
+            Ui.ErrorLabel());
     }
 
     protected override async void OnAppearing()
@@ -161,7 +150,7 @@ public sealed class ReportsPage : ContentPage
             Spacing = 6,
             Children =
             {
-                Ui.Label(text["DailySuggestions"], 18, true),
+                Ui.SectionTitle(text["DailySuggestions"]),
                 Ui.Card(recommendations)
             }
         };

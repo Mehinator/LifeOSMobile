@@ -9,7 +9,7 @@
     <circle cx="94" cy="228" r="12"/>
     <circle cx="133.25" cy="133.25" r="12"/>
   </g>
-  <circle cx="362" cy="228" r="15" fill="#81ECEC"/>
+  <circle cx="362" cy="228" r="15" fill="#F2C14E"/>
   <!-- The sprout: growth. -->
   <g transform="translate(228 228) scale(1.07) translate(-228 -240)">
     <path d="M228 322V238" stroke="#FFFFFF" stroke-width="17" stroke-linecap="round" fill="none"/>

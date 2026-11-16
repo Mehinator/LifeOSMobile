@@ -25,176 +25,101 @@ internal static class AppRoutes
     public const string About = "about";
 }
 
+/// <summary>
+/// Five tabs for what is used every day (Today, Tasks, Habits, Zistara, More). Every other screen opens on top of
+/// the current tab with a normal back button.
+/// </summary>
 public sealed class AppShell : Shell
 {
-    private readonly Dictionary<string, FlyoutItem> _navigationItems = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Stack<string> _history = new();
-    private string _currentRoute = AppRoutes.Dashboard;
-    private readonly Command _backCommand;
+    private static readonly IReadOnlyDictionary<string, Type> SecondaryPages = new Dictionary<string, Type>
+    {
+        [AppRoutes.BrainDump] = typeof(BrainDumpPage),
+        [AppRoutes.Goals] = typeof(GoalsPage),
+        [AppRoutes.HabitCoach] = typeof(HabitCoachPage),
+        [AppRoutes.Memory] = typeof(MemoryPage),
+        [AppRoutes.LifeGraph] = typeof(MemoryGraphPage),
+        [AppRoutes.LifeWheel] = typeof(LifeWheelPage),
+        [AppRoutes.Reports] = typeof(ReportsPage),
+        [AppRoutes.AiProviders] = typeof(AiProviderCenterPage),
+        [AppRoutes.Settings] = typeof(SettingsPage),
+        [AppRoutes.Diagnostics] = typeof(DiagnosticsPage),
+        [AppRoutes.Help] = typeof(HelpPage),
+        [AppRoutes.About] = typeof(AboutPage)
+    };
+
+    private readonly IServiceProvider _services;
+    private readonly Dictionary<string, Tab> _tabs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly TabBar _bar = new();
 
     public AppShell(IServiceProvider services, LocalizationService text)
     {
+        _services = services;
         Title = text["AppTitle"];
         FlowDirection = text.FlowDirection;
+        FlyoutBehavior = FlyoutBehavior.Disabled;
 
-        FlyoutBehavior = FlyoutBehavior.Flyout;
-        FlyoutWidth = 270;
+        this.SetDynamicResource(BackgroundColorProperty, "PageBackground");
+        this.SetDynamicResource(Shell.BackgroundColorProperty, "PageBackground");
+        this.SetDynamicResource(Shell.TitleColorProperty, "TextPrimary");
+        this.SetDynamicResource(Shell.ForegroundColorProperty, "TextPrimary");
+        this.SetDynamicResource(Shell.TabBarBackgroundColorProperty, "CardBackground");
+        this.SetDynamicResource(Shell.TabBarForegroundColorProperty, "PrimaryColor");
+        this.SetDynamicResource(Shell.TabBarTitleColorProperty, "PrimaryColor");
+        this.SetDynamicResource(Shell.TabBarUnselectedColorProperty, "TextSecondary");
 
-        _backCommand = new Command(NavigateBack);
-
-        FlyoutHeader = CreateHeader(text);
-        FlyoutFooter = CreateFooter(text);
-
-        AddNavigationItem(AppRoutes.Dashboard, text["Today"], services.GetRequiredService<DashboardPage>());
-        AddNavigationItem(AppRoutes.BrainDump, text["MyCaptures"], services.GetRequiredService<BrainDumpPage>());
-        AddNavigationItem(AppRoutes.AskZistara, text["Zistara"], services.GetRequiredService<AskZistaraPage>());
-        AddNavigationItem(AppRoutes.World, text["MyWorld"], services.GetRequiredService<WorldPage>());
-
-        AddNavigationItem(AppRoutes.Tasks, text["Tasks"], services.GetRequiredService<TasksPage>(), false);
-        AddNavigationItem(AppRoutes.Goals, text["Goals"], services.GetRequiredService<GoalsPage>(), false);
-        AddNavigationItem(AppRoutes.Habits, text["Habits"], services.GetRequiredService<HabitsPage>(), false);
-        AddNavigationItem(AppRoutes.HabitCoach, text["HabitCoach"], services.GetRequiredService<HabitCoachPage>(), false);
-        AddNavigationItem(AppRoutes.Memory, text["Memory"], services.GetRequiredService<MemoryPage>(), false);
-        AddNavigationItem(AppRoutes.LifeGraph, text["LifeGraph"], services.GetRequiredService<MemoryGraphPage>(), false);
-        AddNavigationItem(AppRoutes.LifeWheel, text["LifeWheel"], services.GetRequiredService<LifeWheelPage>(), false);
-        AddNavigationItem(AppRoutes.Reports, text["Reports"], services.GetRequiredService<ReportsPage>(), false);
-        AddNavigationItem(AppRoutes.AiProviders, text["AiProviderCenter"], services.GetRequiredService<AiProviderCenterPage>(), false);
-        AddNavigationItem(AppRoutes.Settings, text["Settings"], services.GetRequiredService<SettingsPage>(), false);
-        AddNavigationItem(AppRoutes.Diagnostics, text["Diagnostics"], services.GetRequiredService<DiagnosticsPage>(), false);
-        AddNavigationItem(AppRoutes.Help, text["HelpAndGuide"], services.GetRequiredService<HelpPage>(), false);
-        AddNavigationItem(AppRoutes.About, text["About"], services.GetRequiredService<AboutPage>(), false);
-
-        SetNavBarIsVisible(this, true);
-
-        if (_navigationItems.TryGetValue(AppRoutes.Dashboard, out var today))
-        {
-            CurrentItem = today;
-        }
+        AddTab(AppRoutes.Dashboard, text["Today"], "tab_today.png", services.GetRequiredService<DashboardPage>());
+        AddTab(AppRoutes.Tasks, text["Tasks"], "tab_tasks.png", services.GetRequiredService<TasksPage>());
+        AddTab(AppRoutes.Habits, text["Habits"], "tab_habits.png", services.GetRequiredService<HabitsPage>());
+        AddTab(AppRoutes.AskZistara, text["Zistara"], "tab_zistara.png", services.GetRequiredService<AskZistaraPage>());
+        AddTab(AppRoutes.World, text["TabMore"], "tab_more.png", services.GetRequiredService<WorldPage>());
+        Items.Add(_bar);
     }
 
-    public void NavigateTo(string route)
+    public async void NavigateTo(string route)
     {
-        if (_navigationItems.TryGetValue(route, out var item))
+        try
         {
-            if (!string.Equals(_currentRoute, route, StringComparison.OrdinalIgnoreCase))
+            if (_tabs.TryGetValue(route, out var tab))
             {
-                _history.Push(_currentRoute);
-                _currentRoute = route;
+                await Navigation.PopToRootAsync(false);
+                _bar.CurrentItem = tab;
             }
-            CurrentItem = item;
-            FlyoutIsPresented = false;
+            else if (SecondaryPages.TryGetValue(route, out var pageType))
+            {
+                await Navigation.PushAsync((Page)_services.GetRequiredService(pageType));
+            }
+            else
+            {
+                return;
+            }
+
             AppDiagnostics.Write(
                 DiagnosticLevel.Information,
                 "Navigation",
                 "RouteChanged",
                 properties: new Dictionary<string, object?> { ["route"] = route });
         }
-    }
-
-    private void NavigateBack()
-    {
-        while (_history.Count > 0)
+        catch (Exception ex)
         {
-            var route = _history.Pop();
-            if (!_navigationItems.TryGetValue(route, out var item))
-            {
-                continue;
-            }
-
-            _currentRoute = route;
-            CurrentItem = item;
-            FlyoutIsPresented = false;
-            AppDiagnostics.Write(
-                DiagnosticLevel.Information,
-                "Navigation",
-                "RouteBack",
-                properties: new Dictionary<string, object?> { ["route"] = route });
-            return;
-        }
-
-        if (_navigationItems.TryGetValue(AppRoutes.World, out var world))
-        {
-            _currentRoute = AppRoutes.World;
-            CurrentItem = world;
+            AppDiagnostics.Write(DiagnosticLevel.Error, "Navigation", "RouteFailed", ex.Message, exception: ex);
         }
     }
 
-    private void AddNavigationItem(string route, string title, Page page, bool visible = true)
+    private void AddTab(string route, string title, string icon, Page page)
     {
-        var shellContent = new ShellContent
+        // The tab pages draw their own large title, so the system bar would only repeat it.
+        SetNavBarIsVisible(page, false);
+        var tab = new Tab
         {
-            Route = route,
+            Route = $"{route}-tab",
             Title = title,
-            Content = page
+            Items = { new ShellContent { Route = route, Title = title, Content = page } }
         };
-
-        var item = new FlyoutItem
-        {
-            Route = $"{route}-item",
-            Title = title,
-            Items = { shellContent }
-        };
-
-        Shell.SetFlyoutItemIsVisible(item, visible);
-        if (!visible)
-        {
-            Shell.SetBackButtonBehavior(page, new BackButtonBehavior
-            {
-                IsVisible = true,
-                Command = _backCommand
-            });
-        }
-        _navigationItems.Add(route, item);
-        Items.Add(item);
-    }
-
-    private static View CreateHeader(LocalizationService text)
-    {
-        var title = new Label
-        {
-            Text = text["AppTitle"],
-            FontSize = 27,
-            FontAttributes = FontAttributes.Bold
-        };
-        title.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
-
-        var subtitle = new Label
-        {
-            Text = text["AppSubtitle"],
-            FontSize = 12,
-            LineBreakMode = LineBreakMode.WordWrap
-        };
-        subtitle.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
-
-        var creator = new Label
-        {
-            Text = "Mehran Farashahi",
-            FontSize = 10
-        };
-        creator.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
-
-        var container = new VerticalStackLayout
-        {
-            Padding = new Thickness(20, 24, 20, 18),
-            Spacing = 4,
-            Children = { title, subtitle, creator }
-        };
-        container.SetDynamicResource(VisualElement.BackgroundColorProperty, "CardBackground");
-        return container;
-    }
-
-    private static View CreateFooter(LocalizationService text)
-    {
-        var label = new Label
-        {
-            Text = $"{text["PhaseOneLabel"]}\nCreated by Mehran Farashahi",
-            FontSize = 10,
-            Margin = new Thickness(20, 10, 20, 18)
-        };
-        label.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
-        return new Grid
-        {
-            Children = { label }
-        };
+#if ANDROID
+        // Android tints tab icons with the tab colors. Windows would draw them black on a dark theme, so it gets text only.
+        tab.Icon = icon;
+#endif
+        _tabs.Add(route, tab);
+        _bar.Items.Add(tab);
     }
 }

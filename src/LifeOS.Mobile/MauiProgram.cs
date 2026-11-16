@@ -13,7 +13,12 @@ public static class MauiProgram
 {
     public static MauiApp CreateMauiApp()
     {
-        var builder = MauiApp.CreateBuilder().UseMauiApp<App>();
+        var builder = MauiApp.CreateBuilder().UseMauiApp<App>().ConfigureFonts(fonts =>
+        {
+            fonts.AddFont("Vazirmatn-Regular.ttf", Fonts.Regular);
+            fonts.AddFont("Vazirmatn-SemiBold.ttf", Fonts.SemiBold);
+            fonts.AddFont("Vazirmatn-Bold.ttf", Fonts.Bold);
+        });
 
         builder.Services.AddSingleton<PreferencesSettings>();
         builder.Services.AddSingleton<IUserPrivacySettings>(sp => sp.GetRequiredService<PreferencesSettings>());
@@ -31,7 +36,17 @@ public static class MauiProgram
         builder.Services.AddSingleton<LifeAtlasSyncService>();
 
         builder.Services.AddSingleton(new LifeOsDatabase(ResolveDatabasePath()));
-        builder.Services.AddSingleton<ITaskRepository, TaskRepository>();
+        builder.Services.AddSingleton<TaskRepository>();
+        builder.Services.AddSingleton<ReminderAwareTaskRepository>();
+        builder.Services.AddSingleton<ITaskRepository>(sp => sp.GetRequiredService<ReminderAwareTaskRepository>());
+#if ANDROID
+        builder.Services.AddSingleton<IReminderPlatform, AndroidReminderPlatform>();
+#elif WINDOWS
+        builder.Services.AddSingleton<IReminderPlatform, WindowsReminderPlatform>();
+#else
+        builder.Services.AddSingleton<IReminderPlatform, NoReminderPlatform>();
+#endif
+        builder.Services.AddSingleton<ReminderService>();
         builder.Services.AddSingleton<IGoalRepository, GoalRepository>();
         builder.Services.AddSingleton<IHabitRepository, HabitRepository>();
         builder.Services.AddSingleton<IBrainDumpRepository, BrainDumpRepository>();

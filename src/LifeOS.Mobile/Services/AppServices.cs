@@ -25,6 +25,7 @@ public sealed class PreferencesSettings : IUserPrivacySettings, IPlanningSetting
     public bool OnboardingCompleted { get=>Preferences.Default.Get(OnboardingCompletedKey,false); set=>Preferences.Default.Set(OnboardingCompletedKey,value); }
     public bool GrowthHapticsEnabled { get=>Preferences.Default.Get(GrowthHapticsKey,true); set=>Preferences.Default.Set(GrowthHapticsKey,value); }
     public bool GrowthSoundEnabled { get=>Preferences.Default.Get(GrowthSoundKey,false); set=>Preferences.Default.Set(GrowthSoundKey,value); }
+    public bool TaskRemindersEnabled { get=>Preferences.Default.Get("settings.task-reminders",true); set=>Preferences.Default.Set("settings.task-reminders",value); }
     public string Language
     {
         get
@@ -198,6 +199,24 @@ public sealed class LocalizationService(PreferencesSettings settings)
         ["GrowthHaptics"]="Optional vibration after an important task",
         ["GrowthSound"]="Optional short sound after an important task",
         ["GrowthFeedbackGentleNote"]="These effects celebrate a real action. Absence never removes progress.",
+        ["ReminderSettings"]="Reminders",["TaskReminders"]="Remind me at the start time of a task",
+        ["ReminderSettingsNote"]="A task reminds you only when you gave it a start time. On Windows the reminder appears while Zistara is open.",
+        ["NewTask"]="New task",["MoreOptions"]="More options",["FewerOptions"]="Fewer options",["HabitNameHint"]="Habit name, for example: 10 minute walk",["HabitsEmptyHint"]="Write your first habit in the box above.",["MoreAiTitle"]="AI",
+        ["GoalNameHint"]="Goal name, for example: learn English",["GoalsEmptyHint"]="Write your first goal in the box above.",["HideForm"]="Close",
+        ["SettingsGroupLook"]="Look and language",["SettingsGroupDay"]="Your day",["SettingsGroupAi"]="AI",["SettingsGroupOther"]="Other",
+        ["ApplyLanguage"]="Apply language",
+        ["TabMore"]="More",["AddTaskHint"]="Write a new task",["AddToToday"]="Add to today",["SetTime"]="Set time",["RemoveTime"]="No time",
+        ["TodayEmptyTitle"]="Nothing planned for today yet",["TodayEmptyHint"]="Write your first task in the box above.",
+        ["TodayHabitsTitle"]="Today's habits",["TellZistaraTitle"]="Tell Zistara",
+        ["TellZistaraHint"]="Write what you did or what you need to do. Zistara ticks existing tasks and adds the new ones.",
+        ["TellZistaraPrompt"]="For example: I called the doctor, and tomorrow at 5 I have the gym",["SaveCapture"]="Send to Zistara",
+        ["MoreTitle"]="More",["MoreGroupPlan"]="Plan",["MoreGroupMemory"]="Memory",["MoreGroupApp"]="Settings",
+        ["MoreGoalsDesc"]="Bigger things you are working toward",["MoreWheelDesc"]="Rate the eight areas of your life",
+        ["MoreReportsDesc"]="Daily and weekly review",["MoreCoachDesc"]="One small daily mission for a habit",
+        ["MoreCapturesDesc"]="Everything you told Zistara",["MoreMemoryDesc"]="What Zistara knows about you",
+        ["MoreAtlasDesc"]="Your life as a map",["MoreSettingsDesc"]="Language, theme, reminders, time zone",
+        ["MoreAiDesc"]="Free AI or your own API key",["MoreHelpDesc"]="How each part works",
+        ["ReminderBodyFormat"]="It is {0}, the time you set for this.",["ReminderDone"]="Done",["ReminderSnooze"]="In 15 min",["ReminderTomorrow"]="Tomorrow",
         ["ActivateFreeAi"]="Activate free AI",
         ["SimpleTodaySummary"]="A calm summary of today",
         ["SimpleTodaySummaryHint"]="Built from your recorded tasks, habits, goals, and check-in without inventing details.",
@@ -246,7 +265,7 @@ public sealed class LocalizationService(PreferencesSettings settings)
         ["PlanNotGenerated"]="حداقل یک کار، هدف یا عادت ثبت کنید و سپس برنامه امروز را بسازید.",["AddDataBeforePlan"]="هنوز چیزی برای برنامه‌ریزی وجود ندارد؛ ابتدا یک کار، هدف یا عادت اضافه کنید.",
         ["NoPlanItems"]="هنوز آیتمی برای برنامه وجود ندارد",["NoHabitsYet"]="هنوز عادتی ثبت نشده است.",["NoGoalsYet"]="هنوز هدف فعالی ثبت نشده است.",["BalanceNeedsData"]="برای محاسبه امتیاز، در یکی از حوزه‌های زندگی فعالیت ثبت کنید.",
         ["CaptureHint"]="هر چیزی در ذهن دارید بنویسید...",["Organize"]="دسته‌بندی و ثبت",["LocalMode"]="در نبود هوش مصنوعی، آفلاین کار می‌کند",["Title"]="عنوان",["Description"]="توضیحات",
-        ["Priority"]="اولویت",["Status"]="وضعیت",["DueDate"]="موعد انجام",["UseDueDate"]="تعیین موعد",["LifeArea"]="حوزه زندگی",["Goal"]="هدف مرتبط",["Save"]="ذخیره",["Cancel"]="انصراف",["AddTask"]="افزودن کار",["ShowCompleted"]="نمایش تکمیل‌شده‌ها",
+        ["Priority"]="اولویت",["Status"]="وضعیت",["DueDate"]="موعد انجام",["UseDueDate"]="روز مشخص دارد",["LifeArea"]="حوزه زندگی",["Goal"]="هدف مرتبط",["Save"]="ذخیره",["Cancel"]="انصراف",["AddTask"]="افزودن کار",["ShowCompleted"]="نمایش تکمیل‌شده‌ها",
         ["Importance"]="اهمیت (۱ تا ۵)",["LinkedTasks"]="کارهای مرتبط",["TargetDate"]="تاریخ هدف",["UseTargetDate"]="تعیین تاریخ هدف",["AddGoal"]="افزودن هدف",["AddHabit"]="افزودن عادت",["Streak"]="تداوم",["Consistency"]="پیوستگی ۷ روزه",["History"]="۷ روز اخیر",
         ["WeeklyReview"]="مرور هفتگی",["GenerateReview"]="ساخت مرور هفتگی",["CompletedTasks"]="کارهای تکمیل‌شده",["MissedActivities"]="فعالیت‌های ازدست‌رفته",["GoalProgress"]="پیشرفت اهداف",["Observations"]="مشاهدات",["Recommendations"]="پیشنهادها",
         ["Language"]="زبان",["Persian"]="فارسی",["English"]="انگلیسی",["DarkTheme"]="حالت تاریک",["AiConsent"]="اجازه ارسال داده‌های انتخاب‌شده به سرویس هوش مصنوعی",["PrivacyNote"]="بدون این اجازه، تمام پیشنهادها به‌صورت محلی تولید می‌شوند.",
@@ -298,7 +317,7 @@ public sealed class LocalizationService(PreferencesSettings settings)
         ["LocalResponse"]="پاسخ محلی زیستارا",["LocalFallbackQuota"]="پاسخ محلی: سهمیه یا محدودیت تعداد درخواست‌های سرویس هوش پر شده است.",["LocalFallbackAccess"]="پاسخ محلی: سرویس هوش دسترسی را رد کرد؛ کلید، تنظیمات ارائه‌دهنده یا شبکه را بررسی کن.",["LocalFallbackNotConfigured"]="پاسخ محلی: هوش خارجی تنظیم نشده یا رضایت پردازش خاموش است.",["LocalFallbackUnavailable"]="پاسخ محلی: سرویس هوش خارجی در دسترس نبود.",
         ["ZistaraMemory"]="حافظه زیستارا",["MemoryAwaitingDetail"]="پیش‌نویس حافظه منتظر یک توضیح تکمیلی است.",["MemoryNotSavedYet"]="هنوز ذخیره نشده؛ پاسخ بعدی تو حافظه را کامل می‌کند.",["MemorySavedAfterDetail"]="حافظه تکمیل‌شده ذخیره شد.",["MemorySavedFromConversation"]="خلاصه حافظه از جمله اصلی و توضیح تکمیلی خودت ساخته شد.",["MemorySavedWithTitle"]="با عنوان «{0}» در حافظه ذخیره شد.",["MemoryCaptureCancelled"]="ثبت حافظه لغو شد.",["MemoryDetailLabel"]="توضیح تکمیلی",
         ["MemoryAskFatigueReason"]="قبل از ذخیره، علت یا زمینه اصلی خستگی چه بود: فشار کار، کم‌خوابی، مسیر برگشت یا چیز دیگری؟",["MemoryAskStressContext"]="قبل از ذخیره، چه موقعیت یا محرکی با این استرس یا نگرانی مرتبط بود؟",["MemoryAskContext"]="چه توضیحی باعث می‌شود این حافظه بعداً برایت مفید باشد؟",["MemoryTitleEveningFatigue"]="خستگی عصرگاهی",["MemoryTitleFatigue"]="احساس خستگی",["MemoryTitleStress"]="استرس یا نگرانی",["MemoryTitleMorningFocus"]="تمرکز بهتر در صبح",["MemoryTitleWorkReturn"]="بازگشت از محل کار",
-        ["TaskEditor"]="ویرایش کار",["NoTasksYet"]="هنوز کاری ثبت نشده",["TasksQuickUseHint"]="با مربع کنار کار آن را تکمیل کن و با کلیک روی عنوان، ویرایشش کن.",
+        ["TaskEditor"]="جزئیات کار",["NoTasksYet"]="هنوز کاری ثبت نشده",["TasksQuickUseHint"]="با مربع کنار کار آن را تکمیل کن و با کلیک روی عنوان، ویرایشش کن.",
         ["DatabaseInspector"]="بررسی دیتابیس محلی",["CopyDatabasePath"]="کپی مسیر دیتابیس",["BackupDatabase"]="ساخت نسخه پشتیبان دیتابیس",["DatabasePathCopied"]="مسیر دیتابیس کپی شد.",["DatabaseBackupCreated"]="نسخه پشتیبان ساخته شد و مسیر آن کپی شد: {0}",
         ["PersonalAccount"]="کاربر شخصی",["CoachPublisher"]="ناشر بسته مربی",["OrganizationUser"]="کاربر سازمانی",["UserProfile"]="پروفایل کاربر",["AccountType"]="نوع حساب",["SaveProfile"]="ذخیره پروفایل",["ProfileSaved"]="پروفایل ذخیره شد.",["PersonalAccountOnlyNote"]="در این آلفای آفلاین فعلاً یک پروفایل شخصی محلی فعال است. حساب ابری و نقش‌های مدیریتی در مرحله سرور اضافه می‌شوند.",
         ["AreaBusiness"]="کسب و کار",["AreaFinancial"]="مسائل مالی",["AreaHealth"]="سلامت",["AreaFamilyFriends"]="خانواده / دوستان",["AreaLoveRomance"]="عشق و علاقه",["AreaPersonalDevelopmentSpirituality"]="توسعه فردی / معنویت",["AreaRecreationEntertainment"]="تفریح و سرگرمی",["AreaLivingEnvironment"]="محیط زندگی",
@@ -363,7 +382,7 @@ public sealed class LocalizationService(PreferencesSettings settings)
         ["MoveToTomorrowShort"]="فردا",
         ["TodayProgressFormat"]="{0} از {1} انجام شد",
         ["AllTasks"]="همه کارها",
-        ["UseStartTime"]="تعیین ساعت شروع",
+        ["UseStartTime"]="ساعت شروع دارد",
         ["QuickAddTitleRequired"]="اول کار را بنویس.",
         ["TaskTimeAbbrev"]="ساعت",
         ["TellAnythingOnMind"]="هرچه در ذهن داری بگو",
@@ -393,6 +412,24 @@ public sealed class LocalizationService(PreferencesSettings settings)
         ["GrowthHaptics"]="لرزش اختیاری پس از انجام کار مهم",
         ["GrowthSound"]="صدای کوتاه اختیاری پس از انجام کار مهم",
         ["GrowthFeedbackGentleNote"]="این بازخورد فقط اقدام واقعی را جشن می‌گیرد؛ غیبت هیچ رشدی را کم نمی‌کند.",
+        ["ReminderSettings"]="یادآورها",["TaskReminders"]="سر ساعت شروع کار یادآوری کن",
+        ["ReminderSettingsNote"]="فقط کاری یادآوری می‌شود که برایش ساعت شروع گذاشته باشی. در ویندوز یادآور وقتی می‌آید که زیستارا باز باشد.",
+        ["NewTask"]="کار تازه",["MoreOptions"]="گزینه‌های بیشتر",["FewerOptions"]="گزینه‌های کمتر",["HabitNameHint"]="نام عادت؛ مثلاً ۱۰ دقیقه پیاده‌روی",["HabitsEmptyHint"]="اولین عادتت را در کادر بالا بنویس.",["MoreAiTitle"]="هوش مصنوعی",
+        ["GoalNameHint"]="نام هدف؛ مثلاً یادگیری زبان انگلیسی",["GoalsEmptyHint"]="اولین هدفت را در کادر بالا بنویس.",["HideForm"]="بستن",
+        ["SettingsGroupLook"]="ظاهر و زبان",["SettingsGroupDay"]="روز تو",["SettingsGroupAi"]="هوش مصنوعی",["SettingsGroupOther"]="سایر",
+        ["ApplyLanguage"]="اعمال زبان",
+        ["TabMore"]="بیشتر",["AddTaskHint"]="کار تازه‌ات را بنویس",["AddToToday"]="افزودن به امروز",["SetTime"]="تعیین ساعت",["RemoveTime"]="بدون ساعت",
+        ["TodayEmptyTitle"]="هنوز کاری برای امروز نگذاشته‌ای",["TodayEmptyHint"]="اولین کار امروزت را در کادر بالا بنویس.",
+        ["TodayHabitsTitle"]="عادت‌های امروز",["TellZistaraTitle"]="به زیستارا بگو",
+        ["TellZistaraHint"]="بنویس چه کردی یا چه باید بکنی. زیستارا کارهای قبلی را تیک می‌زند و کارهای تازه را اضافه می‌کند.",
+        ["TellZistaraPrompt"]="مثلاً: به دکتر زنگ زدم، فردا ساعت ۵ هم باشگاه دارم",["SaveCapture"]="بفرست برای زیستارا",
+        ["MoreTitle"]="بیشتر",["MoreGroupPlan"]="برنامه‌ریزی",["MoreGroupMemory"]="حافظه",["MoreGroupApp"]="تنظیمات",
+        ["MoreGoalsDesc"]="چیزهای بزرگ‌تری که دنبالشان هستی",["MoreWheelDesc"]="به هشت حوزه زندگی‌ات نمره بده",
+        ["MoreReportsDesc"]="مرور روزانه و هفتگی",["MoreCoachDesc"]="هر روز یک مأموریت کوچک برای یک عادت",
+        ["MoreCapturesDesc"]="هر چه به زیستارا گفته‌ای",["MoreMemoryDesc"]="آنچه زیستارا درباره تو می‌داند",
+        ["MoreAtlasDesc"]="زندگی‌ات به شکل نقشه",["MoreSettingsDesc"]="زبان، تم، یادآور و منطقه زمانی",
+        ["MoreAiDesc"]="هوش مصنوعی رایگان یا کلید شخصی خودت",["MoreHelpDesc"]="هر بخش چطور کار می‌کند",
+        ["ReminderBodyFormat"]="ساعت {0} شد؛ همان وقتی که خودت گذاشته بودی.",["ReminderDone"]="انجام شد",["ReminderSnooze"]="۱۵ دقیقه بعد",["ReminderTomorrow"]="بماند برای فردا",
         ["ActivateFreeAi"]="فعال‌سازی هوش رایگان",
         ["SimpleTodaySummary"]="خلاصه آرام امروز",
         ["SimpleTodaySummaryHint"]="فقط از کارها، عادت‌ها، اهداف و وضعیت ثبت‌شده استفاده می‌کند و چیزی را حدس نمی‌زند.",
@@ -436,6 +473,11 @@ public sealed class LocalizationService(PreferencesSettings settings)
     public bool IsPersian=>Language.StartsWith("fa",StringComparison.OrdinalIgnoreCase);
     public FlowDirection FlowDirection=>IsPersian?FlowDirection.RightToLeft:FlowDirection.LeftToRight;
     public string this[string key]=> (IsPersian?Fa:En).TryGetValue(key,out var value)?value:key;
+
+    /// <summary>Shows numbers with Persian digits when the app language is Persian.</summary>
+    public string Digits(string value)=>IsPersian
+        ?string.Concat(value.Select(c=>c is >='0' and <='9'?(char)('۰'+(c-'0')):c))
+        :value;
     public void SetLanguage(string language)=>settings.Language=language.StartsWith("fa",StringComparison.OrdinalIgnoreCase)?"fa":"en";
 }
 
@@ -463,15 +505,54 @@ public sealed class ThemeService(PreferencesSettings settings)
 
     public void ApplyResources(ResourceDictionary resources,bool dark)
     {
-        resources["PageBackground"]=dark?Color.FromArgb("#10121A"):Color.FromArgb("#F6F7FB");
-        resources["CardBackground"]=dark?Color.FromArgb("#1B1E2A"):Colors.White;
-        resources["TextPrimary"]=dark?Color.FromArgb("#F5F6FA"):Color.FromArgb("#202334");
-        resources["TextSecondary"]=dark?Color.FromArgb("#A8ADBD"):Color.FromArgb("#6B7280");
-        resources["BorderColor"]=new SolidColorBrush(dark?Color.FromArgb("#303545"):Color.FromArgb("#E5E7EB"));
-        resources["PrimaryColor"]=Color.FromArgb("#6C5CE7");
-        resources["SuccessColor"]=Color.FromArgb("#00B894");
-        resources["DangerColor"]=Color.FromArgb("#D63031");
+        // Warm paper neutrals with one green accent (the sprout). Every text/surface pair is above 4.5:1.
+        resources["PageBackground"]=dark?Color.FromArgb("#0F1412"):Color.FromArgb("#F6F4EE");
+        resources["CardBackground"]=dark?Color.FromArgb("#171D1A"):Colors.White;
+        resources["SurfaceSubtle"]=dark?Color.FromArgb("#1F2723"):Color.FromArgb("#EFECE4");
+        resources["TextPrimary"]=dark?Color.FromArgb("#EEF2EE"):Color.FromArgb("#1C231F");
+        resources["TextSecondary"]=dark?Color.FromArgb("#A1ADA6"):Color.FromArgb("#5C6660");
+        resources["BorderLine"]=dark?Color.FromArgb("#2A332E"):Color.FromArgb("#E4DFD4");
+        resources["BorderColor"]=new SolidColorBrush(dark?Color.FromArgb("#2A332E"):Color.FromArgb("#E4DFD4"));
+        resources["PrimaryColor"]=dark?Color.FromArgb("#4CC38A"):Color.FromArgb("#1F7A5C");
+        resources["OnPrimary"]=dark?Color.FromArgb("#0C1410"):Colors.White;
+        resources["SuccessColor"]=dark?Color.FromArgb("#4CC38A"):Color.FromArgb("#1F7A5C");
+        resources["DangerColor"]=dark?Color.FromArgb("#F0787A"):Color.FromArgb("#B93A2E");
+        AddTextStyles(resources);
     }
+
+    /// <summary>Gives every text control the Persian-friendly app font and themed colors, once.</summary>
+    private static void AddTextStyles(ResourceDictionary resources)
+    {
+        if(resources.ContainsKey(typeof(Label).FullName!))return;
+
+        Style Text(Type type,BindableProperty font,BindableProperty color,BindableProperty? placeholder=null)
+        {
+            var style=new Style(type);
+            style.Setters.Add(new Setter{Property=font,Value=Fonts.Regular});
+            style.Setters.Add(new Setter{Property=color,Value=new Microsoft.Maui.Controls.Internals.DynamicResource("TextPrimary")});
+            if(placeholder is not null)style.Setters.Add(new Setter{Property=placeholder,Value=new Microsoft.Maui.Controls.Internals.DynamicResource("TextSecondary")});
+            return style;
+        }
+
+        resources.Add(Text(typeof(Label),Label.FontFamilyProperty,Label.TextColorProperty));
+        resources.Add(Text(typeof(Button),Button.FontFamilyProperty,Button.TextColorProperty));
+        resources.Add(Text(typeof(Entry),Entry.FontFamilyProperty,Entry.TextColorProperty,Entry.PlaceholderColorProperty));
+        resources.Add(Text(typeof(Editor),Editor.FontFamilyProperty,Editor.TextColorProperty,Editor.PlaceholderColorProperty));
+        resources.Add(Text(typeof(Picker),Picker.FontFamilyProperty,Picker.TextColorProperty));
+        resources.Add(Text(typeof(DatePicker),DatePicker.FontFamilyProperty,DatePicker.TextColorProperty));
+        resources.Add(Text(typeof(TimePicker),TimePicker.FontFamilyProperty,TimePicker.TextColorProperty));
+        var toggle=new Style(typeof(Switch));
+        toggle.Setters.Add(new Setter{Property=Switch.OnColorProperty,Value=new Microsoft.Maui.Controls.Internals.DynamicResource("PrimaryColor")});
+        resources.Add(toggle);
+    }
+}
+
+/// <summary>Font aliases registered in MauiProgram.</summary>
+public static class Fonts
+{
+    public const string Regular="Vazir";
+    public const string SemiBold="VazirSemiBold";
+    public const string Bold="VazirBold";
 }
 
 public static class ApiDefaults

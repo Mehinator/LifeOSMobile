@@ -9,15 +9,22 @@ using MauiPicker = Microsoft.Maui.Controls.Picker;
 
 namespace LifeOS.Mobile.Pages;
 
+/// <summary>
+/// The small design system of the app. Pages build their UI only from these pieces, so spacing, type and color stay
+/// consistent: one green accent for the main action, quiet buttons for everything else, hairlines for structure.
+/// </summary>
 internal static class Ui
 {
-    public static MauiLabel Label(string text, double size = 14, bool bold = false)
+    /// <summary>Widest a content column gets on a desktop window.</summary>
+    public const double ContentWidth = 720;
+
+    public static MauiLabel Label(string text, double size = 15, bool bold = false)
     {
         var control = new MauiLabel
         {
             Text = text,
             FontSize = size,
-            FontAttributes = bold ? FontAttributes.Bold : FontAttributes.None,
+            FontFamily = bold ? Fonts.SemiBold : Fonts.Regular,
             LineBreakMode = LineBreakMode.WordWrap
         };
 
@@ -25,44 +32,168 @@ internal static class Ui
         return control;
     }
 
-    public static MauiLabel Secondary(string text, double size = 12)
+    public static MauiLabel Secondary(string text, double size = 13)
     {
         var control = Label(text, size);
         control.SetDynamicResource(MauiLabel.TextColorProperty, "TextSecondary");
         return control;
     }
 
+    /// <summary>The big title at the top of a main screen.</summary>
+    public static MauiLabel PageTitle(string text)
+    {
+        var control = Label(text, 26);
+        control.FontFamily = Fonts.Bold;
+        return control;
+    }
+
+    /// <summary>A small heading above a group of rows.</summary>
+    public static MauiLabel SectionTitle(string text)
+    {
+        var control = Secondary(text, 13);
+        control.FontFamily = Fonts.SemiBold;
+        control.Margin = new Thickness(4, 12, 4, 0);
+        return control;
+    }
+
+    /// <summary>The one main action of a screen.</summary>
     public static Button Primary(string text)
     {
         var control = new Button
         {
             Text = text,
-            CornerRadius = 14,
-            HeightRequest = 48,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = Colors.White
+            CornerRadius = 12,
+            HeightRequest = 46,
+            FontSize = 15,
+            FontFamily = Fonts.SemiBold,
+            Padding = new Thickness(18, 0)
         };
 
+        control.SetDynamicResource(Button.TextColorProperty, "OnPrimary");
         control.SetDynamicResource(Button.BackgroundColorProperty, "PrimaryColor");
         return control;
     }
 
-
+    /// <summary>A secondary action that sits next to a primary one.</summary>
     public static Button Outline(string text)
     {
         var control = new Button
         {
             Text = text,
             CornerRadius = 12,
-            HeightRequest = 44,
-            FontAttributes = FontAttributes.Bold,
+            HeightRequest = 46,
+            FontSize = 15,
+            FontFamily = Fonts.SemiBold,
+            Padding = new Thickness(16, 0),
             BackgroundColor = Colors.Transparent,
             BorderWidth = 1
         };
 
-        control.SetDynamicResource(Button.TextColorProperty, "PrimaryColor");
-        control.SetDynamicResource(Button.BorderColorProperty, "PrimaryColor");
+        control.SetDynamicResource(Button.TextColorProperty, "TextPrimary");
+        control.SetDynamicResource(Button.BorderColorProperty, "BorderLine");
         return control;
+    }
+
+    /// <summary>A small, quiet action inside a row or a card.</summary>
+    public static Button Small(string text)
+    {
+        var control = new Button
+        {
+            Text = text,
+            CornerRadius = 10,
+            HeightRequest = 36,
+            MinimumHeightRequest = 36,
+            Padding = new Thickness(12, 0),
+            BorderWidth = 0,
+            FontSize = 13
+        };
+
+        control.SetDynamicResource(Button.BackgroundColorProperty, "SurfaceSubtle");
+        control.SetDynamicResource(Button.TextColorProperty, "TextPrimary");
+        return control;
+    }
+
+    /// <summary>A text-only action in the accent color, for things like "show more".</summary>
+    public static Button Link(string text)
+    {
+        var control = new Button
+        {
+            Text = text,
+            HeightRequest = 36,
+            MinimumHeightRequest = 36,
+            Padding = new Thickness(6, 0),
+            BorderWidth = 0,
+            FontSize = 13,
+            FontFamily = Fonts.SemiBold,
+            BackgroundColor = Colors.Transparent,
+            HorizontalOptions = LayoutOptions.Start
+        };
+
+        control.SetDynamicResource(Button.TextColorProperty, "PrimaryColor");
+        return control;
+    }
+
+    /// <summary>The round tick button at the start of a task or habit row.</summary>
+    public static Button Check(bool done)
+    {
+        var control = new Button
+        {
+            Text = done ? "✓" : string.Empty,
+            WidthRequest = 28,
+            HeightRequest = 28,
+            MinimumWidthRequest = 28,
+            MinimumHeightRequest = 28,
+            CornerRadius = 14,
+            Padding = 0,
+            FontSize = 14,
+            BorderWidth = 2,
+            VerticalOptions = LayoutOptions.Center
+        };
+
+        control.SetDynamicResource(Button.TextColorProperty, "OnPrimary");
+        control.SetDynamicResource(Button.BorderColorProperty, done ? "PrimaryColor" : "TextSecondary");
+        if (done)
+        {
+            control.SetDynamicResource(Button.BackgroundColorProperty, "PrimaryColor");
+        }
+        else
+        {
+            control.BackgroundColor = Colors.Transparent;
+        }
+        return control;
+    }
+
+    /// <summary>A 1px separator between rows.</summary>
+    public static BoxView Hairline()
+    {
+        var line = new BoxView { HeightRequest = 1 };
+        line.SetDynamicResource(BoxView.ColorProperty, "BorderLine");
+        return line;
+    }
+
+    /// <summary>A tappable row that opens another screen: title, one line of explanation, and a chevron.</summary>
+    public static View NavRow(string title, string description, Action open, bool rightToLeft)
+    {
+        var chevron = Secondary(rightToLeft ? "‹" : "›", 22);
+        chevron.VerticalOptions = LayoutOptions.Center;
+        var grid = new Grid
+        {
+            Padding = new Thickness(16, 12),
+            ColumnSpacing = 12,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Auto }
+            }
+        };
+        grid.Add(new VerticalStackLayout { Spacing = 2, Children = { Label(title, 16, true), Secondary(description, 13) } }, 0, 0);
+        grid.Add(chevron, 1, 0);
+        // A transparent button over the whole row makes it clickable, keyboard reachable and readable by screen readers.
+        var hit = new Button { BackgroundColor = Colors.Transparent, BorderWidth = 0, CornerRadius = 0 };
+        hit.Clicked += (_, _) => open();
+        SemanticProperties.SetDescription(hit, title);
+        AutomationProperties.SetName(hit, title);
+        return new Grid { Children = { grid, hit } };
     }
 
     public static Border EmptyState(string title, string description)
@@ -73,31 +204,16 @@ internal static class Ui
         var descriptionLabel = Secondary(description, 13);
         descriptionLabel.HorizontalTextAlignment = TextAlignment.Center;
 
-        return Card(new VerticalStackLayout
+        var card = Card(new VerticalStackLayout
         {
-            Padding = new Thickness(8, 14),
+            Padding = new Thickness(8, 6),
             Spacing = 6,
             Children = { titleLabel, descriptionLabel }
         });
+        card.StrokeThickness = 0;
+        card.SetDynamicResource(Border.BackgroundColorProperty, "SurfaceSubtle");
+        return card;
     }
-
-    public static Button Small(string text)
-    {
-        var control = new Button
-        {
-            Text = text,
-            CornerRadius = 10,
-            HeightRequest = 38,
-            Padding = new Thickness(12, 4),
-            FontSize = 12
-        };
-
-        control.SetDynamicResource(Button.BackgroundColorProperty, "CardBackground");
-        control.SetDynamicResource(Button.TextColorProperty, "TextPrimary");
-        return control;
-    }
-
-
 
     public static VerticalStackLayout Field(string label, View control, string? hint = null)
     {
@@ -106,14 +222,14 @@ internal static class Ui
             Spacing = 6,
             Children =
             {
-                Label(label, 12, true),
+                Label(label, 13, true),
                 control
             }
         };
 
         if (!string.IsNullOrWhiteSpace(hint))
         {
-            layout.Children.Add(Secondary(hint, 11));
+            layout.Children.Add(Secondary(hint, 12));
         }
 
         return layout;
@@ -122,7 +238,7 @@ internal static class Ui
     public static Border StatusCard(View content)
     {
         var card = Card(content);
-        card.Padding = new Thickness(16, 13);
+        card.Padding = new Thickness(14, 12);
         return card;
     }
 
@@ -137,7 +253,9 @@ internal static class Ui
                 new ColumnDefinition { Width = GridLength.Auto }
             }
         };
-        grid.Add(Label(label), 0, 0);
+        var title = Label(label);
+        title.VerticalOptions = LayoutOptions.Center;
+        grid.Add(title, 0, 0);
         grid.Add(control, 1, 0);
         return grid;
     }
@@ -148,15 +266,75 @@ internal static class Ui
         {
             Content = content,
             Padding = 16,
-            Margin = new Thickness(0, 5),
             StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 18 }
+            StrokeShape = new RoundRectangle { CornerRadius = 16 }
         };
 
         control.SetDynamicResource(Border.BackgroundColorProperty, "CardBackground");
         control.SetDynamicResource(Border.StrokeProperty, "BorderColor");
         return control;
     }
+
+    /// <summary>The scrolling, centered content column every screen uses.</summary>
+    public static ScrollView Column(params View[] children)
+    {
+        var stack = new VerticalStackLayout
+        {
+            Padding = new Thickness(16, 20, 16, 32),
+            Spacing = 12,
+            MaximumWidthRequest = ContentWidth,
+            HorizontalOptions = LayoutOptions.Fill
+        };
+        foreach (var child in children)
+        {
+            stack.Children.Add(child);
+        }
+        return new ScrollView { Content = stack };
+    }
+
+    /// <summary>Hides rarely used fields behind a "More options" link so a form starts with only what is needed.</summary>
+    public static View MoreOptions(LocalizationService text, params View[] children)
+    {
+        var hidden = new VerticalStackLayout { Spacing = 10, IsVisible = false };
+        foreach (var child in children)
+        {
+            hidden.Children.Add(child);
+        }
+
+        var toggle = Link(text["MoreOptions"]);
+        toggle.Clicked += (_, _) =>
+        {
+            hidden.IsVisible = !hidden.IsVisible;
+            toggle.Text = hidden.IsVisible ? text["FewerOptions"] : text["MoreOptions"];
+        };
+        return new VerticalStackLayout { Spacing = 6, Children = { toggle, hidden } };
+    }
+
+    /// <summary>A wide main button with an optional narrower one beside it.</summary>
+    public static Grid ButtonRow(Button main, Button? side = null)
+    {
+        var grid = new Grid
+        {
+            ColumnSpacing = 8,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Auto }
+            }
+        };
+        grid.Add(main, 0, 0);
+        if (side is not null)
+        {
+            grid.Add(side, 1, 0);
+        }
+        return grid;
+    }
+
+    /// <summary>Reads a themed color from the app resources.</summary>
+    public static Color ResourceColor(string key, Color fallback) =>
+        Microsoft.Maui.Controls.Application.Current?.Resources.TryGetValue(key, out var value) == true && value is Color color
+            ? color
+            : fallback;
 
     public static MauiEntry Entry(string placeholder, string binding)
     {
@@ -203,7 +381,8 @@ internal static class Ui
     public static MauiLabel ErrorLabel()
     {
         var control = Label(string.Empty, 12);
-        control.TextColor = Color.FromArgb("#D63031");
+        control.SetDynamicResource(MauiLabel.TextColorProperty, "DangerColor");
+        control.SetBinding(VisualElement.IsVisibleProperty, new Binding("ErrorMessage", converter: new NonEmptyStringConverter()));
         control.SetBinding(MauiLabel.TextProperty, "ErrorMessage");
         return control;
     }
@@ -315,7 +494,7 @@ internal sealed class ChatBubbleColorConverter : IValueConverter
     {
         if (value is true)
         {
-            return Color.FromArgb("#6C5CE7");
+            return Ui.ResourceColor("PrimaryColor", Colors.SeaGreen);
         }
 
         return Microsoft.Maui.Controls.Application.Current?.Resources.TryGetValue("CardBackground", out var color) == true
@@ -333,7 +512,7 @@ internal sealed class ChatTextColorConverter : IValueConverter
     {
         if (value is true)
         {
-            return Colors.White;
+            return Ui.ResourceColor("OnPrimary", Colors.White);
         }
 
         return Microsoft.Maui.Controls.Application.Current?.Resources.TryGetValue("TextPrimary", out var color) == true
@@ -509,7 +688,7 @@ internal sealed class NullableConsistencyTextConverter(LocalizationService text)
 internal sealed class TaskCheckGlyphConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is WorkItemStatus.Completed ? "☑" : "☐";
+        value is WorkItemStatus.Completed ? "✓" : string.Empty;
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();

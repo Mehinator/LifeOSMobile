@@ -53,19 +53,19 @@ public sealed class LifeContextService(IClock clock)
         if (snapshot.DaysSinceLastVisit >= 2)
         {
             return persian
-                ? $"خوش برگشتی؛ {snapshot.DaysSinceLastVisit} روز از آخرین حضورت گذشته است. وضعیت فعالیت‌های ثبت‌نشده را شکست فرض نمی‌کنیم."
-                : $"Welcome back. It has been {snapshot.DaysSinceLastVisit} days since your last visit. Unrecorded activity is not treated as failure.";
+                ? "خوش برگشتی"
+                : "Welcome back";
         }
 
         return persian
-            ? $"{TranslateDayPart(snapshot.DayPart)} بخیر — زمان محلی دستگاه {snapshot.LocalNow:HH:mm}"
-            : $"Good {snapshot.DayPart.ToLowerInvariant()} — device local time {snapshot.LocalNow:HH:mm}";
+            ? $"{TranslateDayPart(snapshot.DayPart)} بخیر"
+            : $"Good {snapshot.DayPart.ToLowerInvariant()}";
     }
 
     private static string TranslateDayPart(string value) => value switch
     {
         "Morning" => "صبح",
-        "Afternoon" => "بعدازظهر",
+        "Afternoon" => "عصر",
         _ => "شب"
     };
 

@@ -1,100 +1,58 @@
 using LifeOS.Mobile.Services;
-using Microsoft.Maui.Layouts;
 
 namespace LifeOS.Mobile.Pages;
 
+/// <summary>The "More" tab: everything that is not needed every day, as plain rows that say what they are.</summary>
 public sealed class WorldPage : ContentPage
 {
     public WorldPage(LocalizationService text)
     {
-        Title = text["MyWorld"];
+        Title = text["MoreTitle"];
         Ui.StylePage(this, text);
 
-        var life = Section(
-            text["LifeAndMemory"],
-            text["LifeAndMemoryHint"],
-            [
-                Action(text["LifeGraph"], AppRoutes.LifeGraph),
-                Action(text["LifeWheel"], AppRoutes.LifeWheel),
-                Action(text["Memory"], AppRoutes.Memory)
-            ]);
-
-        var plans = Section(
-            text["PlansAndRoutines"],
-            text["PlansAndRoutinesHint"],
-            [
-                Action(text["Tasks"], AppRoutes.Tasks),
-                Action(text["Goals"], AppRoutes.Goals),
-                Action(text["Habits"], AppRoutes.Habits),
-                Action(text["HabitCoach"], AppRoutes.HabitCoach)
-            ]);
-
-        var insights = Section(
-            text["InsightsAndSettings"],
-            text["InsightsAndSettingsHint"],
-            [
-                Action(text["Reports"], AppRoutes.Reports),
-                Action(text["AiProviderCenter"], AppRoutes.AiProviders),
-                Action(text["Settings"], AppRoutes.Settings),
-                Action(text["Diagnostics"], AppRoutes.Diagnostics)
-            ]);
-
-        Content = new ScrollView
-        {
-            Content = new VerticalStackLayout
-            {
-                Padding = new Thickness(18, 18, 18, 30),
-                Spacing = 12,
-                MaximumWidthRequest = 760,
-                HorizontalOptions = LayoutOptions.Center,
-                Children =
-                {
-                    Ui.Label(text["MyWorld"], 28, true),
-                    Ui.Secondary(text["MyWorldHint"], 13),
-                    life,
-                    plans,
-                    insights
-                }
-            }
-        };
+        Content = Ui.Column(
+            Ui.PageTitle(text["MoreTitle"]),
+            Ui.SectionTitle(text["MoreGroupPlan"]),
+            Group(text,
+                (text["Goals"], text["MoreGoalsDesc"], AppRoutes.Goals),
+                (text["LifeWheel"], text["MoreWheelDesc"], AppRoutes.LifeWheel),
+                (text["Reports"], text["MoreReportsDesc"], AppRoutes.Reports),
+                (text["HabitCoach"], text["MoreCoachDesc"], AppRoutes.HabitCoach)),
+            Ui.SectionTitle(text["MoreGroupMemory"]),
+            Group(text,
+                (text["MyCaptures"], text["MoreCapturesDesc"], AppRoutes.BrainDump),
+                (text["Memory"], text["MoreMemoryDesc"], AppRoutes.Memory),
+                (text["LifeGraph"], text["MoreAtlasDesc"], AppRoutes.LifeGraph)),
+            Ui.SectionTitle(text["MoreGroupApp"]),
+            Group(text,
+                (text["Settings"], text["MoreSettingsDesc"], AppRoutes.Settings),
+                (text["MoreAiTitle"], text["MoreAiDesc"], AppRoutes.AiProviders),
+                (text["HelpAndGuide"], text["MoreHelpDesc"], AppRoutes.Help)));
     }
 
-    private static Border Section(string title, string hint, IReadOnlyList<Button> buttons)
+    private static Border Group(LocalizationService text, params (string Title, string Description, string Route)[] rows)
     {
-        var actions = new FlexLayout
+        var stack = new VerticalStackLayout { Spacing = 0 };
+        for (var i = 0; i < rows.Length; i++)
         {
-            Direction = FlexDirection.Row,
-            Wrap = FlexWrap.Wrap,
-            JustifyContent = FlexJustify.Start
-        };
-        foreach (var button in buttons)
-        {
-            button.Margin = new Thickness(0, 0, 7, 7);
-            actions.Children.Add(button);
+            var row = rows[i];
+            if (i > 0)
+            {
+                stack.Children.Add(Ui.Hairline());
+            }
+            stack.Children.Add(Ui.NavRow(row.Title, row.Description, () => Open(row.Route), text.IsPersian));
         }
 
-        return Ui.Card(new VerticalStackLayout
-        {
-            Spacing = 7,
-            Children =
-            {
-                Ui.Label(title, 19, true),
-                Ui.Secondary(hint, 12),
-                actions
-            }
-        });
+        var card = Ui.Card(stack);
+        card.Padding = 0;
+        return card;
     }
 
-    private static Button Action(string title, string route)
+    private static void Open(string route)
     {
-        var button = Ui.Outline(title);
-        button.Clicked += (_, _) =>
+        if (Shell.Current is AppShell shell)
         {
-            if (Shell.Current is AppShell shell)
-            {
-                shell.NavigateTo(route);
-            }
-        };
-        return button;
+            shell.NavigateTo(route);
+        }
     }
 }

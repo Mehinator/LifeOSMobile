@@ -41,6 +41,7 @@ public sealed class App : MauiApplication
                 ["timeZone"] = TimeZoneInfo.Local.Id
             });
         _ = InitializeDatabaseAsync(database);
+        _ = services.GetRequiredService<ReminderService>().SyncAsync();
     }
 
     protected override Window CreateWindow(IActivationState? activationState)

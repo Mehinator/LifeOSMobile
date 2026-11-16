@@ -55,7 +55,7 @@ public sealed class MemoryPage : ContentPage
         related.SetBinding(Picker.SelectedItemProperty, nameof(MemoryViewModel.SelectedRelatedMemory), BindingMode.TwoWay);
         var relation = Ui.Picker(text["Relation"], Ui.MemoryRelations(text), nameof(MemoryViewModel.SelectedRelationIndex));
 
-        var save = Ui.Primary(text["SaveMemory"]);
+        var save = Ui.Outline(text["SaveMemory"]);
         save.Command = vm.SaveCommand;
         save.SetBinding(IsEnabledProperty, new Binding(nameof(MemoryViewModel.IsBusy), converter: new InverseBoolConverter()));
 
@@ -73,23 +73,24 @@ public sealed class MemoryPage : ContentPage
             Spacing = 11,
             Children =
             {
-                Ui.Label(text["AddMemory"], 20, true),
+                Ui.Label(text["AddMemory"], 18, true),
                 Ui.Secondary(text["MemoryTrustNote"], 12),
                 title,
                 original,
-                summary,
-                kind,
-                area,
-                scope,
-                sensitivity,
-                importanceText,
-                importance,
-                Ui.SettingRow(text["OccurredDate"], useOccurred),
-                occurredDate,
-                Ui.SettingRow(text["Expires"], useExpiry),
-                expiryDate,
-                related,
-                relation,
+                Ui.MoreOptions(text,
+                    summary,
+                    Ui.Field(text["MemoryKind"], kind),
+                    Ui.Field(text["LifeArea"], area),
+                    Ui.Field(text["MemoryScope"], scope),
+                    Ui.Field(text["Sensitivity"], sensitivity),
+                    importanceText,
+                    importance,
+                    Ui.SettingRow(text["OccurredDate"], useOccurred),
+                    occurredDate,
+                    Ui.SettingRow(text["Expires"], useExpiry),
+                    expiryDate,
+                    Ui.Field(text["RelatedMemory"], related),
+                    relation),
                 save,
                 status,
                 Ui.ErrorLabel()
@@ -103,36 +104,22 @@ public sealed class MemoryPage : ContentPage
         var empty = Ui.EmptyState(text["NoMemoriesYet"], text["NoMemoriesHint"]);
         empty.SetBinding(IsVisibleProperty, new Binding(nameof(MemoryViewModel.HasItems), converter: new InverseBoolConverter()));
 
-        var actions = new Grid
+        // The saved memories come first; the form opens only when the user wants to add one.
+        form.IsVisible = false;
+        var showForm = Ui.Primary(text["AddMemory"]);
+        showForm.Clicked += (_, _) =>
         {
-            ColumnSpacing = 10,
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Auto }
-            }
+            form.IsVisible = !form.IsVisible;
+            showForm.Text = form.IsVisible ? text["HideForm"] : text["AddMemory"];
         };
-        actions.Add(openGraph, 0, 0);
-        actions.Add(openHelp, 1, 0);
 
-        Content = new ScrollView
-        {
-            Content = new VerticalStackLayout
-            {
-                Padding = new Thickness(18, 12, 18, 30),
-                Spacing = 14,
-                MaximumWidthRequest = 980,
-                HorizontalOptions = LayoutOptions.Center,
-                Children =
-                {
-                    actions,
-                    form,
-                    Ui.Label(text["SavedMemories"], 20, true),
-                    empty,
-                    memoryList
-                }
-            }
-        };
+        Content = Ui.Column(
+            showForm,
+            form,
+            Ui.SectionTitle(text["SavedMemories"]),
+            empty,
+            memoryList,
+            Ui.ButtonRow(openGraph, openHelp));
     }
 
     protected override async void OnAppearing()
@@ -162,7 +149,7 @@ public sealed class MemoryPage : ContentPage
         var delete = Ui.Small(text["Delete"]);
         delete.Command = vm.DeleteCommand;
         delete.SetBinding(Button.CommandParameterProperty, ".");
-        delete.TextColor = Color.FromArgb("#D63031");
+        delete.SetDynamicResource(Button.TextColorProperty, "DangerColor");
 
         return Ui.Card(new VerticalStackLayout
         {

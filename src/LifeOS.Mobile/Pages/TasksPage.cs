@@ -1,3 +1,4 @@
+using System.Globalization;
 using LifeOS.Domain.Entities;
 using LifeOS.Domain.Enums;
 using LifeOS.Mobile.Services;
@@ -5,6 +6,10 @@ using LifeOS.Mobile.ViewModels;
 
 namespace LifeOS.Mobile.Pages;
 
+/// <summary>
+/// Every task in one list. The editor asks only for a title, a day and a time; the rarely used fields stay folded
+/// under "More options".
+/// </summary>
 public sealed class TasksPage : ContentPage
 {
     private readonly TasksViewModel _vm;
@@ -16,100 +21,24 @@ public sealed class TasksPage : ContentPage
         Title = text["Tasks"];
         Ui.StylePage(this, text);
 
+        var add = Ui.Primary(text["NewTask"]);
+        add.Command = vm.NewTaskCommand;
+        add.SetBinding(IsVisibleProperty,
+            new Binding(nameof(TasksViewModel.IsEditorVisible), converter: new InverseBoolConverter()));
+
         var editor = CreateEditor(vm, text);
         editor.SetBinding(IsVisibleProperty, nameof(TasksViewModel.IsEditorVisible));
 
-        var list = CreateList(vm, text);
         var show = new Switch();
         show.SetBinding(Switch.IsToggledProperty, nameof(TasksViewModel.ShowCompleted), BindingMode.TwoWay);
-        var refresh = Ui.Small(text["Refresh"]);
-        refresh.Command = vm.RefreshCommand;
-        var add = Ui.Primary(text["AddTask"]);
-        add.Command = vm.NewTaskCommand;
+        show.Toggled += async (_, _) => await vm.LoadCommand.ExecuteAsync(null);
 
-        var toolbar = new Grid
-        {
-            Padding = new Thickness(18, 10),
-            ColumnSpacing = 10,
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Auto },
-                new ColumnDefinition { Width = GridLength.Auto },
-                new ColumnDefinition { Width = GridLength.Auto }
-            }
-        };
-        toolbar.Add(Ui.Label(text["Tasks"], 22, true), 0, 0);
-        toolbar.Add(Ui.Label(text["ShowCompleted"], 12), 1, 0);
-        toolbar.Add(show, 2, 0);
-        toolbar.Add(refresh, 3, 0);
-
-        var listArea = new Grid
-        {
-            RowDefinitions =
-            {
-                new RowDefinition { Height = GridLength.Auto },
-                new RowDefinition { Height = GridLength.Star }
-            }
-        };
-        listArea.Add(add, 0, 0);
-        listArea.Add(list, 0, 1);
-
-        var editorScroll = new ScrollView { Content = editor };
-
-        var content = new Grid
-        {
-            Padding = new Thickness(18, 0, 18, 18),
-            ColumnSpacing = 14,
-            RowSpacing = 12,
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = new GridLength(1.45, GridUnitType.Star) },
-                new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }
-            },
-            RowDefinitions = { new RowDefinition { Height = GridLength.Star } }
-        };
-        content.Add(listArea, 0, 0);
-        content.Add(editorScroll, 1, 0);
-
-        void ApplyResponsiveLayout(double width)
-        {
-            content.Children.Clear();
-            content.ColumnDefinitions.Clear();
-            content.RowDefinitions.Clear();
-            if (width >= 900)
-            {
-                editorScroll.MaximumHeightRequest = double.PositiveInfinity;
-                content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.45, GridUnitType.Star) });
-                content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Star });
-                content.Add(listArea, 0, 0);
-                content.Add(editorScroll, 1, 0);
-            }
-            else
-            {
-                content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Star });
-                content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Star });
-                editorScroll.MaximumHeightRequest = 480;
-                content.Add(editorScroll, 0, 0);
-                content.Add(listArea, 0, 1);
-            }
-        }
-
-        SizeChanged += (_, _) => ApplyResponsiveLayout(Width);
-
-        var root = new Grid
-        {
-            RowDefinitions =
-            {
-                new RowDefinition { Height = GridLength.Auto },
-                new RowDefinition { Height = GridLength.Star }
-            }
-        };
-        root.Add(toolbar, 0, 0);
-        root.Add(content, 0, 1);
-        Content = root;
+        Content = Ui.Column(
+            Ui.PageTitle(text["Tasks"]),
+            add,
+            editor,
+            CreateList(vm, text),
+            Ui.SettingRow(text["ShowCompleted"], show));
     }
 
     protected override async void OnAppearing()
@@ -121,22 +50,7 @@ public sealed class TasksPage : ContentPage
     private static View CreateEditor(TasksViewModel vm, LocalizationService text)
     {
         var title = Ui.Entry(text["Title"], nameof(TasksViewModel.EditorTitle));
-        var description = Ui.Editor(text["Description"], nameof(TasksViewModel.Description));
-        var priority = Ui.Picker(text["Priority"], Ui.Priorities(text), nameof(TasksViewModel.SelectedPriorityIndex));
-        var status = Ui.Picker(text["Status"], Ui.Statuses(text), nameof(TasksViewModel.SelectedStatusIndex));
-        var area = Ui.Picker(text["LifeArea"], Ui.Areas(text, true), nameof(TasksViewModel.SelectedAreaIndex));
-        var preferredTime = Ui.Picker(text["PreferredTime"], Ui.PreferredTimes(text), nameof(TasksViewModel.SelectedPreferredTimeIndex));
-        var energy = Ui.Picker(text["RequiredEnergy"], Ui.EnergyLevels(text), nameof(TasksViewModel.SelectedEnergyIndex));
 
-        var goal = new Picker { Title = text["Goal"], ItemDisplayBinding = new Binding(nameof(GoalChoice.Title)) };
-        goal.SetDynamicResource(Picker.TextColorProperty, "TextPrimary");
-        goal.SetBinding(Picker.ItemsSourceProperty, nameof(TasksViewModel.GoalChoices));
-        goal.SetBinding(Picker.SelectedItemProperty, nameof(TasksViewModel.SelectedGoal), BindingMode.TwoWay);
-
-        var estimatedMinutes = NumericEntry(text["EstimatedMinutes"], nameof(TasksViewModel.EstimatedMinutes));
-        var minimumMinutes = NumericEntry(text["MinimumSessionMinutes"], nameof(TasksViewModel.MinimumSessionMinutes));
-        var canSplit = new Switch();
-        canSplit.SetBinding(Switch.IsToggledProperty, nameof(TasksViewModel.CanBeSplit), BindingMode.TwoWay);
         var dueSwitch = new Switch();
         dueSwitch.SetBinding(Switch.IsToggledProperty, nameof(TasksViewModel.UseDueDate), BindingMode.TwoWay);
         var dueDate = new DatePicker();
@@ -145,115 +59,158 @@ public sealed class TasksPage : ContentPage
 
         var startSwitch = new Switch();
         startSwitch.SetBinding(Switch.IsToggledProperty, nameof(TasksViewModel.UseStartTime), BindingMode.TwoWay);
-        var startTime = new TimePicker();
-        startTime.SetDynamicResource(TimePicker.TextColorProperty, "TextPrimary");
+        var startTime = new TimePicker { Format = "HH:mm" };
         startTime.SetBinding(TimePicker.TimeProperty, nameof(TasksViewModel.StartTime), BindingMode.TwoWay);
         startTime.SetBinding(IsVisibleProperty, nameof(TasksViewModel.UseStartTime));
 
+        var goal = new Picker { Title = text["Goal"], ItemDisplayBinding = new Binding(nameof(GoalChoice.Title)) };
+        goal.SetBinding(Picker.ItemsSourceProperty, nameof(TasksViewModel.GoalChoices));
+        goal.SetBinding(Picker.SelectedItemProperty, nameof(TasksViewModel.SelectedGoal), BindingMode.TwoWay);
+        var canSplit = new Switch();
+        canSplit.SetBinding(Switch.IsToggledProperty, nameof(TasksViewModel.CanBeSplit), BindingMode.TwoWay);
+
+        var advanced = new VerticalStackLayout
+        {
+            Spacing = 10,
+            IsVisible = false,
+            Children =
+            {
+                Ui.Editor(text["Description"], nameof(TasksViewModel.Description)),
+                Ui.Field(text["Priority"], Ui.Picker(text["Priority"], Ui.Priorities(text), nameof(TasksViewModel.SelectedPriorityIndex))),
+                Ui.Field(text["Status"], Ui.Picker(text["Status"], Ui.Statuses(text), nameof(TasksViewModel.SelectedStatusIndex))),
+                Ui.Field(text["LifeArea"], Ui.Picker(text["LifeArea"], Ui.Areas(text, true), nameof(TasksViewModel.SelectedAreaIndex))),
+                Ui.Field(text["Goal"], goal),
+                Ui.Field(text["EstimatedMinutes"], NumericEntry("30", nameof(TasksViewModel.EstimatedMinutes))),
+                Ui.Field(text["MinimumSessionMinutes"], NumericEntry("10", nameof(TasksViewModel.MinimumSessionMinutes))),
+                Ui.SettingRow(text["CanSplit"], canSplit),
+                Ui.Field(text["PreferredTime"], Ui.Picker(text["PreferredTime"], Ui.PreferredTimes(text), nameof(TasksViewModel.SelectedPreferredTimeIndex))),
+                Ui.Field(text["RequiredEnergy"], Ui.Picker(text["RequiredEnergy"], Ui.EnergyLevels(text), nameof(TasksViewModel.SelectedEnergyIndex)))
+            }
+        };
+        var more = Ui.Link(text["MoreOptions"]);
+        more.Clicked += (_, _) =>
+        {
+            advanced.IsVisible = !advanced.IsVisible;
+            more.Text = advanced.IsVisible ? text["FewerOptions"] : text["MoreOptions"];
+        };
+
         var save = Ui.Primary(text["Save"]);
         save.Command = vm.SaveCommand;
-        var cancel = Ui.Small(text["Cancel"]);
+        var cancel = Ui.Outline(text["Cancel"]);
         cancel.Command = vm.CancelCommand;
-
-        var durations = new Grid
+        var buttons = new Grid
         {
-            ColumnSpacing = 10,
+            ColumnSpacing = 8,
             ColumnDefinitions =
             {
                 new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Star }
+                new ColumnDefinition { Width = GridLength.Auto }
             }
         };
-        durations.Add(estimatedMinutes, 0, 0);
-        durations.Add(minimumMinutes, 1, 0);
+        buttons.Add(save, 0, 0);
+        buttons.Add(cancel, 1, 0);
 
         return Ui.Card(new VerticalStackLayout
         {
-            Spacing = 8,
+            Spacing = 10,
             Children =
             {
                 Ui.Label(text["TaskEditor"], 18, true),
-                title, description, priority, status, area, goal, durations,
-                Ui.SettingRow(text["CanSplit"], canSplit), preferredTime, energy,
+                title,
                 Ui.SettingRow(text["UseDueDate"], dueSwitch), dueDate,
                 Ui.SettingRow(text["UseStartTime"], startSwitch), startTime,
-                new HorizontalStackLayout { Spacing = 8, Children = { save, cancel } },
+                more,
+                advanced,
+                buttons,
                 Ui.ErrorLabel()
             }
         });
     }
 
-    private static CollectionView CreateList(TasksViewModel vm, LocalizationService text)
+    private static View CreateList(TasksViewModel vm, LocalizationService text)
     {
-        return new CollectionView
+        var items = new VerticalStackLayout { Spacing = 0 };
+        BindableLayout.SetItemsSource(items, vm.Items);
+        BindableLayout.SetEmptyView(items, Ui.EmptyState(text["NoTasksYet"], text["TasksQuickUseHint"]));
+        BindableLayout.SetItemTemplate(items, new DataTemplate(() =>
         {
-            ItemsSource = vm.Items,
-            SelectionMode = SelectionMode.None,
-            EmptyView = Ui.EmptyState(text["NoTasksYet"], text["TasksQuickUseHint"]),
-            ItemTemplate = new DataTemplate(() =>
+            var check = Ui.Check(false);
+            check.SetBinding(Button.TextProperty,
+                new Binding(nameof(TaskItem.Status), converter: new TaskCheckGlyphConverter()));
+            check.SetBinding(Button.BackgroundColorProperty,
+                new Binding(nameof(TaskItem.Status), converter: new TaskDoneColorConverter("PrimaryColor", null)));
+            check.SetBinding(Button.BorderColorProperty,
+                new Binding(nameof(TaskItem.Status), converter: new TaskDoneColorConverter("PrimaryColor", "TextSecondary")));
+            check.Command = vm.ToggleCommand;
+            check.SetBinding(Button.CommandParameterProperty, ".");
+            check.SetBinding(SemanticProperties.DescriptionProperty, nameof(TaskItem.Title));
+
+            var title = Ui.Label(string.Empty, 16);
+            title.VerticalOptions = LayoutOptions.Center;
+            title.SetBinding(Label.TextProperty, nameof(TaskItem.Title));
+            title.SetBinding(Label.TextDecorationsProperty,
+                new Binding(nameof(TaskItem.Status), converter: new TaskTextDecorationConverter()));
+
+            var time = Ui.Label(string.Empty, 14, true);
+            time.VerticalOptions = LayoutOptions.Center;
+            time.SetDynamicResource(Label.TextColorProperty, "PrimaryColor");
+            time.SetBinding(Label.TextProperty, new Binding(
+                nameof(TaskItem.ScheduledStartUtc),
+                converter: new ScheduledTimeConverter(utc => text.Digits(vm.FormatTime(utc)))));
+
+            var edit = Ui.Small(text["Edit"]);
+            edit.VerticalOptions = LayoutOptions.Center;
+            edit.Command = vm.EditCommand;
+            edit.SetBinding(Button.CommandParameterProperty, ".");
+            var delete = Ui.Small(text["Delete"]);
+            delete.VerticalOptions = LayoutOptions.Center;
+            delete.SetDynamicResource(Button.TextColorProperty, "DangerColor");
+            delete.Command = vm.DeleteCommand;
+            delete.SetBinding(Button.CommandParameterProperty, ".");
+
+            var row = new Grid
             {
-                var toggle = Ui.Small("☐");
-                toggle.FontSize = 20;
-                toggle.WidthRequest = 48;
-                toggle.SetBinding(Button.TextProperty,
-                    new Binding(nameof(TaskItem.Status), converter: new TaskCheckGlyphConverter()));
-                toggle.Command = vm.ToggleCommand;
-                toggle.SetBinding(Button.CommandParameterProperty, ".");
-
-                var title = Ui.Label(string.Empty, 15, true);
-                title.SetBinding(Label.TextProperty, nameof(TaskItem.Title));
-                title.SetBinding(Label.TextDecorationsProperty,
-                    new Binding(nameof(TaskItem.Status), converter: new TaskTextDecorationConverter()));
-                var tap = new TapGestureRecognizer { Command = vm.EditCommand };
-                tap.SetBinding(TapGestureRecognizer.CommandParameterProperty, ".");
-                title.GestureRecognizers.Add(tap);
-
-                var meta = Ui.Secondary(string.Empty, 11);
-                meta.SetBinding(Label.TextProperty,
-                    new Binding(nameof(TaskItem.EstimatedMinutes), stringFormat: $"{text["EstimatedMinutes"]}: {{0}}"));
-
-                var time = Ui.Label(string.Empty, 14, true);
-                time.VerticalOptions = LayoutOptions.Center;
-                time.SetDynamicResource(Label.TextColorProperty, "PrimaryColor");
-                time.SetBinding(Label.TextProperty,
-                    new Binding(nameof(TaskItem.ScheduledStartUtc), converter: new ScheduledTimeConverter(vm.FormatTime)));
-
-                var delete = Ui.Small(text["Delete"]);
-                delete.TextColor = Color.FromArgb("#D63031");
-                delete.Command = vm.DeleteCommand;
-                delete.SetBinding(Button.CommandParameterProperty, ".");
-
-                var row = new Grid
+                Padding = new Thickness(0, 10),
+                ColumnSpacing = 10,
+                ColumnDefinitions =
                 {
-                    ColumnSpacing = 10,
-                    ColumnDefinitions =
-                    {
-                        new ColumnDefinition { Width = GridLength.Auto },
-                        new ColumnDefinition { Width = GridLength.Star },
-                        new ColumnDefinition { Width = GridLength.Auto },
-                        new ColumnDefinition { Width = GridLength.Auto }
-                    }
-                };
-                row.Add(toggle, 0, 0);
-                row.Add(new VerticalStackLayout { Spacing = 3, Children = { title, meta } }, 1, 0);
-                row.Add(time, 2, 0);
-                row.Add(delete, 3, 0);
-                return Ui.Card(row);
-            })
-        };
+                    new ColumnDefinition { Width = GridLength.Auto },
+                    new ColumnDefinition { Width = GridLength.Star },
+                    new ColumnDefinition { Width = GridLength.Auto },
+                    new ColumnDefinition { Width = GridLength.Auto },
+                    new ColumnDefinition { Width = GridLength.Auto }
+                }
+            };
+            row.Add(check, 0, 0);
+            row.Add(title, 1, 0);
+            row.Add(time, 2, 0);
+            row.Add(edit, 3, 0);
+            row.Add(delete, 4, 0);
+            return new VerticalStackLayout { Spacing = 0, Children = { row, Ui.Hairline() } };
+        }));
+
+        var card = Ui.Card(items);
+        card.Padding = new Thickness(16, 6);
+        return card;
     }
 
     private static Entry NumericEntry(string placeholder, string binding)
     {
-        var entry = new Entry
-        {
-            Placeholder = placeholder,
-            Keyboard = Keyboard.Numeric,
-            ClearButtonVisibility = ClearButtonVisibility.WhileEditing
-        };
-        entry.SetDynamicResource(Entry.TextColorProperty, "TextPrimary");
-        entry.SetDynamicResource(Entry.PlaceholderColorProperty, "TextSecondary");
+        var entry = new Entry { Placeholder = placeholder, Keyboard = Keyboard.Numeric };
         entry.SetBinding(Entry.TextProperty, binding, BindingMode.TwoWay);
         return entry;
     }
+}
+
+/// <summary>Picks one of two themed colors depending on whether a task is completed. A null key means transparent.</summary>
+internal sealed class TaskDoneColorConverter(string? whenDone, string? whenOpen) : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var key = value is WorkItemStatus.Completed ? whenDone : whenOpen;
+        return key is null ? Colors.Transparent : Ui.ResourceColor(key, Colors.Gray);
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.10 - Simple redesign and reminders at the start time
+
+- New look: Vazirmatn font, warm neutral surfaces, one green accent, round tick buttons, and Persian digits.
+- Navigation is now five tabs (Today, Tasks, Habits, Zistara, More) instead of a drawer with 17 entries. Other screens open from More with a normal back button.
+- Today was rebuilt around the daily loop: add a task, tick tasks and habits, see tomorrow, tell Zistara what happened. The growth tree, AI status line and extra navigation buttons were removed from it.
+- Tasks, Habits, Goals and Memory ask only for a name (plus day and time for tasks); the remaining fields are folded under "More options".
+- Reports now start with what happened and what to do next; the scoring details are folded. Settings are grouped by purpose.
+- The app icon and splash screen are green to match the new accent.
+
+- A task with a start time now reminds you at that time. Android uses a system alarm, so the reminder arrives when the app is closed and is scheduled again after a restart or an app update. Windows shows a toast while Zistara is running.
+- Each reminder has three buttons: Done, In 15 min, and Tomorrow. They update the task without opening the app.
+- Reminders follow the task list automatically: finishing, deleting, or re-timing a task (from any screen or from an AI capture) cancels or moves its reminder.
+- Added a Reminders switch in Settings (on by default). Android 13+ asks for notification permission the first time a timed task exists.
+- Removed leftover `.before-*` backup copies of source files.
+- Updated MAUI version metadata to 0.3.10 / build 17.
+
 ## 0.3.9 - Daily list, task times, and a working free AI
 
 - Today is now a real daily list: today, tomorrow, and later/no-date lists with one-tap ticking, a progress count, a done-today list, and unfinished work from earlier days carried into today instead of disappearing.

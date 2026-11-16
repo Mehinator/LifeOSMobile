@@ -1,149 +1,51 @@
-using System.ComponentModel;
+using System.Globalization;
 using LifeOS.Mobile.Services;
 using LifeOS.Mobile.ViewModels;
 
 namespace LifeOS.Mobile.Pages;
 
 /// <summary>
-/// The Today screen: what to do today, what is waiting tomorrow, and one box to say anything.
+/// The Today screen, in the order a day is used: add a task, tick tasks and habits, see what waits for tomorrow,
+/// and tell Zistara in plain words what happened.
 /// </summary>
 public sealed class DashboardPage : ContentPage
 {
     private readonly DashboardViewModel _vm;
-    private readonly MiniGrowthTreeView _tree;
 
-    public DashboardPage(
-        DashboardViewModel vm,
-        LocalizationService text)
+    public DashboardPage(DashboardViewModel vm, LocalizationService text)
     {
         _vm = vm;
         BindingContext = vm;
         Title = text["Today"];
         Ui.StylePage(this, text);
 
-        var date = Ui.Secondary(string.Empty, 12);
-        date.SetBinding(Label.TextProperty, nameof(DashboardViewModel.TodayDate));
-        var welcome = Ui.Label(string.Empty, 22, true);
-        welcome.SetBinding(Label.TextProperty, nameof(DashboardViewModel.WelcomeMessage));
-
-        var todayCard = BuildTodayCard(vm, text);
-        var captureCard = BuildCaptureCard(vm, text);
-        var receiptCard = BuildReceiptCard(vm, text);
-        var returnCard = BuildReturnCard(vm, text);
-
-        var tomorrowCard = BuildCollapsibleList(
-            vm,
-            text,
-            nameof(DashboardViewModel.TomorrowTitle),
-            vm.ToggleTomorrowCommand,
-            nameof(DashboardViewModel.HasTomorrow),
-            nameof(DashboardViewModel.ShowTomorrow),
-            vm.TomorrowItems,
-            moveToToday: true,
-            moveToTomorrow: false);
-        var laterCard = BuildCollapsibleList(
-            vm,
-            text,
-            nameof(DashboardViewModel.LaterTitle),
-            vm.ToggleLaterCommand,
-            nameof(DashboardViewModel.HasLater),
-            nameof(DashboardViewModel.ShowLater),
-            vm.LaterItems,
-            moveToToday: true,
-            moveToTomorrow: true);
-
-        var ask = Ui.Primary(text["TalkToZistara"]);
-        ask.Clicked += (_, _) => Navigate(AppRoutes.AskZistara);
-        var allTasks = Ui.Outline(text["AllTasks"]);
-        allTasks.Clicked += (_, _) => Navigate(AppRoutes.Tasks);
-        var navigation = new Grid
-        {
-            ColumnSpacing = 8,
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Star }
-            }
-        };
-        navigation.Add(ask, 0, 0);
-        navigation.Add(allTasks, 1, 0);
-
-        _tree = new MiniGrowthTreeView
-        {
-            HeightRequest = 100,
-            HorizontalOptions = LayoutOptions.Fill
-        };
-        _tree.SetBinding(MiniGrowthTreeView.ProgressProperty, nameof(DashboardViewModel.TreeProgress));
-        var treeStatus = Ui.Secondary(string.Empty, 11);
-        treeStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.TreeStatus));
-        var treeGrid = new Grid
-        {
-            ColumnSpacing = 10,
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = new GridLength(1.1, GridUnitType.Star) },
-                new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }
-            }
-        };
-        treeGrid.Add(_tree, 0, 0);
-        treeGrid.Add(new VerticalStackLayout
-        {
-            Spacing = 5,
-            VerticalOptions = LayoutOptions.Center,
-            Children = { Ui.Label(text["YourGrowthTree"], 15, true), treeStatus }
-        }, 1, 0);
-        var treeCard = Ui.Card(treeGrid);
-
-        var aiStatus = Ui.Secondary(string.Empty, 10);
-        aiStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.AiStatusText));
-
-        var busy = new ActivityIndicator();
+        var busy = new ActivityIndicator { HeightRequest = 24, WidthRequest = 24 };
         busy.SetDynamicResource(ActivityIndicator.ColorProperty, "PrimaryColor");
         busy.SetBinding(ActivityIndicator.IsRunningProperty, nameof(DashboardViewModel.IsBusy));
-        busy.SetBinding(ActivityIndicator.IsVisibleProperty, nameof(DashboardViewModel.IsBusy));
+        busy.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.IsBusy));
 
-        Content = new ScrollView
-        {
-            Content = new VerticalStackLayout
-            {
-                Padding = new Thickness(18, 16, 18, 30),
-                Spacing = 11,
-                MaximumWidthRequest = 760,
-                HorizontalOptions = LayoutOptions.Center,
-                Children =
-                {
-                    date,
-                    welcome,
-                    returnCard,
-                    todayCard,
-                    captureCard,
-                    receiptCard,
-                    tomorrowCard,
-                    laterCard,
-                    navigation,
-                    treeCard,
-                    aiStatus,
-                    busy,
-                    Ui.ErrorLabel()
-                }
-            }
-        };
-
-        _vm.PropertyChanged += OnViewModelPropertyChanged;
+        Content = Ui.Column(
+            BuildHeader(),
+            BuildReturnCard(vm, text),
+            BuildAddCard(vm, text),
+            Ui.ErrorLabel(),
+            BuildTodayCard(vm, text),
+            BuildHabitsCard(vm, text),
+            BuildFoldedList(vm, text, nameof(DashboardViewModel.TomorrowTitle), vm.ToggleTomorrowCommand,
+                nameof(DashboardViewModel.HasTomorrow), nameof(DashboardViewModel.ShowTomorrow), vm.TomorrowItems,
+                text["MoveToToday"], vm.MoveToTodayCommand),
+            BuildFoldedList(vm, text, nameof(DashboardViewModel.LaterTitle), vm.ToggleLaterCommand,
+                nameof(DashboardViewModel.HasLater), nameof(DashboardViewModel.ShowLater), vm.LaterItems,
+                text["MoveToToday"], vm.MoveToTodayCommand),
+            BuildCaptureCard(vm, text),
+            BuildReceiptCard(vm, text),
+            busy);
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
         await _vm.LoadCommand.ExecuteAsync(null);
-    }
-
-    private async void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(DashboardViewModel.TreePulseToken))
-        {
-            await _tree.CelebrateAsync();
-        }
     }
 
     private static void Navigate(string route)
@@ -154,84 +56,53 @@ public sealed class DashboardPage : ContentPage
         }
     }
 
-    // ----- Today -----
+    // ----- Header: date, greeting, progress -----
 
-    private static View BuildTodayCard(DashboardViewModel vm, LocalizationService text)
+    private static View BuildHeader()
     {
-        var header = new Grid
+        var date = Ui.Secondary(string.Empty, 13);
+        date.SetBinding(Label.TextProperty, nameof(DashboardViewModel.TodayDate));
+        var welcome = Ui.PageTitle(string.Empty);
+        welcome.SetBinding(Label.TextProperty, nameof(DashboardViewModel.WelcomeMessage));
+
+        var progressText = Ui.Secondary(string.Empty, 13);
+        progressText.SetBinding(Label.TextProperty, nameof(DashboardViewModel.TodayProgressText));
+        var progress = new ProgressBar { HeightRequest = 6 };
+        progress.SetDynamicResource(ProgressBar.ProgressColorProperty, "PrimaryColor");
+        progress.SetBinding(ProgressBar.ProgressProperty, nameof(DashboardViewModel.TodayProgress));
+        var progressGroup = new VerticalStackLayout { Spacing = 6, Margin = new Thickness(0, 8, 0, 0), Children = { progress, progressText } };
+        progressGroup.SetBinding(IsVisibleProperty,
+            new Binding(nameof(DashboardViewModel.ShowTodayEmpty), converter: new InverseBoolConverter()));
+
+        return new VerticalStackLayout
         {
-            ColumnSpacing = 8,
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Auto }
-            }
+            Spacing = 2,
+            Padding = new Thickness(4, 0),
+            Children = { date, welcome, progressGroup }
         };
-        header.Add(Ui.Label(text["Today"], 22, true), 0, 0);
-        var progress = Ui.Secondary(string.Empty, 12);
-        progress.VerticalOptions = LayoutOptions.Center;
-        progress.SetBinding(Label.TextProperty, nameof(DashboardViewModel.TodayProgressText));
-        header.Add(progress, 1, 0);
-
-        var items = new VerticalStackLayout { Spacing = 7 };
-        BindableLayout.SetItemsSource(items, vm.TodayItems);
-        BindableLayout.SetItemTemplate(items, ItemTemplate(vm, text, moveToToday: false, moveToTomorrow: true));
-
-        var empty = Ui.EmptyState(text["TodayIsOpen"], text["TodayIsOpenHint"]);
-        empty.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.ShowTodayEmpty));
-
-        var doneToggle = Ui.Small(string.Empty);
-        doneToggle.SetBinding(Button.TextProperty, nameof(DashboardViewModel.DoneTitle));
-        doneToggle.Command = vm.ToggleDoneCommand;
-        var doneItems = new VerticalStackLayout { Spacing = 7 };
-        BindableLayout.SetItemsSource(doneItems, vm.DoneItems);
-        BindableLayout.SetItemTemplate(doneItems, ItemTemplate(vm, text, moveToToday: false, moveToTomorrow: false));
-        doneItems.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.ShowDone));
-        var doneGroup = new VerticalStackLayout { Spacing = 7, Children = { doneToggle, doneItems } };
-        doneGroup.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.HasDoneItems));
-
-        return Ui.Card(new VerticalStackLayout
-        {
-            Spacing = 10,
-            Children =
-            {
-                header,
-                BuildQuickAdd(vm, text),
-                items,
-                empty,
-                doneGroup
-            }
-        });
     }
 
-    private static View BuildQuickAdd(DashboardViewModel vm, LocalizationService text)
+    // ----- Add a task -----
+
+    private static View BuildAddCard(DashboardViewModel vm, LocalizationService text)
     {
-        var title = Ui.Entry(text["QuickAddPlaceholder"], nameof(DashboardViewModel.QuickAddTitle));
+        var title = Ui.Entry(text["AddTaskHint"], nameof(DashboardViewModel.QuickAddTitle));
+        title.ReturnCommand = vm.QuickAddTodayCommand;
 
-        var timeToggle = Ui.Small(text["SetTimeToggle"]);
+        var timeToggle = Ui.Small(text["SetTime"]);
         timeToggle.Command = vm.ToggleQuickAddTimeCommand;
+        timeToggle.SetBinding(Button.TextProperty, new Binding(
+            nameof(DashboardViewModel.QuickAddHasTime),
+            converter: new ChoiceConverter(text["RemoveTime"], text["SetTime"])));
 
-        var timePicker = new TimePicker();
-        timePicker.SetDynamicResource(TimePicker.TextColorProperty, "TextPrimary");
+        var timePicker = new TimePicker { Format = "HH:mm", VerticalOptions = LayoutOptions.Center };
         timePicker.SetBinding(TimePicker.TimeProperty, nameof(DashboardViewModel.QuickAddTime), BindingMode.TwoWay);
         timePicker.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.QuickAddHasTime));
 
-        var addToday = Ui.Primary(text["AddForToday"]);
+        var addToday = Ui.Primary(text["AddToToday"]);
         addToday.Command = vm.QuickAddTodayCommand;
         var addTomorrow = Ui.Outline(text["AddForTomorrow"]);
         addTomorrow.Command = vm.QuickAddTomorrowCommand;
-
-        var titleRow = new Grid
-        {
-            ColumnSpacing = 8,
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Auto }
-            }
-        };
-        titleRow.Add(title, 0, 0);
-        titleRow.Add(timeToggle, 1, 0);
 
         var buttons = new Grid
         {
@@ -239,81 +110,88 @@ public sealed class DashboardPage : ContentPage
             ColumnDefinitions =
             {
                 new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Star }
+                new ColumnDefinition { Width = GridLength.Auto }
             }
         };
         buttons.Add(addToday, 0, 0);
         buttons.Add(addTomorrow, 1, 0);
 
-        return new VerticalStackLayout { Spacing = 8, Children = { titleRow, timePicker, buttons } };
+        return Ui.Card(new VerticalStackLayout
+        {
+            Spacing = 10,
+            Children =
+            {
+                title,
+                new HorizontalStackLayout { Spacing = 8, Children = { timeToggle, timePicker } },
+                buttons
+            }
+        });
     }
 
-    private static DataTemplate ItemTemplate(
-        DashboardViewModel vm,
-        LocalizationService text,
-        bool moveToToday,
-        bool moveToTomorrow) => new(() =>
+    // ----- Today's tasks -----
+
+    private static View BuildTodayCard(DashboardViewModel vm, LocalizationService text)
     {
-        var check = Ui.Small("☐");
-        check.FontSize = 22;
-        check.WidthRequest = 52;
-        check.VerticalOptions = LayoutOptions.Start;
-        check.SetBinding(Button.TextProperty, nameof(BoardItem.CheckGlyph));
-        check.Command = vm.ToggleTaskCommand;
-        check.SetBinding(Button.CommandParameterProperty, ".");
+        var items = new VerticalStackLayout { Spacing = 0 };
+        BindableLayout.SetItemsSource(items, vm.TodayItems);
+        BindableLayout.SetItemTemplate(items, RowTemplate(vm.ToggleTaskCommand, text["MoveToTomorrowShort"], vm.MoveToTomorrowCommand));
 
-        var title = Ui.Label(string.Empty, 15, true);
-        title.SetBinding(Label.TextProperty, nameof(BoardItem.Title));
-        title.SetBinding(Label.TextDecorationsProperty, nameof(BoardItem.Decorations));
+        var empty = Ui.EmptyState(text["TodayEmptyTitle"], text["TodayEmptyHint"]);
+        empty.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.ShowTodayEmpty));
 
-        var meta = Ui.Secondary(string.Empty, 11);
-        meta.SetBinding(Label.TextProperty, nameof(BoardItem.Meta));
-        meta.SetBinding(IsVisibleProperty, nameof(BoardItem.HasMeta));
+        var doneToggle = Ui.Link(string.Empty);
+        doneToggle.SetBinding(Button.TextProperty, nameof(DashboardViewModel.DoneTitle));
+        doneToggle.Command = vm.ToggleDoneCommand;
+        var doneItems = new VerticalStackLayout { Spacing = 0 };
+        BindableLayout.SetItemsSource(doneItems, vm.DoneItems);
+        BindableLayout.SetItemTemplate(doneItems, RowTemplate(vm.ToggleTaskCommand, null, null));
+        doneItems.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.ShowDone));
+        var doneGroup = new VerticalStackLayout { Spacing = 0, Children = { doneToggle, doneItems } };
+        doneGroup.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.HasDoneItems));
 
-        var texts = new VerticalStackLayout { Spacing = 3, Children = { title, meta } };
-        if (moveToToday || moveToTomorrow)
+        var allTasks = Ui.Link(text["AllTasks"]);
+        allTasks.HorizontalOptions = LayoutOptions.End;
+        allTasks.Clicked += (_, _) => Navigate(AppRoutes.Tasks);
+        var header = new Grid
         {
-            var actions = new HorizontalStackLayout { Spacing = 6 };
-            if (moveToToday)
-            {
-                var today = Ui.Small(text["MoveToToday"]);
-                today.Command = vm.MoveToTodayCommand;
-                today.SetBinding(Button.CommandParameterProperty, ".");
-                actions.Children.Add(today);
-            }
-            if (moveToTomorrow)
-            {
-                var tomorrow = Ui.Small(text["MoveToTomorrowShort"]);
-                tomorrow.Command = vm.MoveToTomorrowCommand;
-                tomorrow.SetBinding(Button.CommandParameterProperty, ".");
-                actions.Children.Add(tomorrow);
-            }
-            texts.Children.Add(actions);
-        }
-
-        var time = Ui.Label(string.Empty, 14, true);
-        time.VerticalOptions = LayoutOptions.Start;
-        time.SetDynamicResource(Label.TextColorProperty, "PrimaryColor");
-        time.SetBinding(Label.TextProperty, nameof(BoardItem.TimeText));
-        time.SetBinding(IsVisibleProperty, nameof(BoardItem.HasTime));
-
-        var row = new Grid
-        {
-            ColumnSpacing = 10,
             ColumnDefinitions =
             {
-                new ColumnDefinition { Width = GridLength.Auto },
                 new ColumnDefinition { Width = GridLength.Star },
                 new ColumnDefinition { Width = GridLength.Auto }
             }
         };
-        row.Add(check, 0, 0);
-        row.Add(texts, 1, 0);
-        row.Add(time, 2, 0);
-        return Ui.StatusCard(row);
-    });
+        var heading = Ui.Label(text["Today"], 18, true);
+        heading.VerticalOptions = LayoutOptions.Center;
+        header.Add(heading, 0, 0);
+        header.Add(allTasks, 1, 0);
 
-    private static View BuildCollapsibleList(
+        return Ui.Card(new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children = { header, items, empty, doneGroup }
+        });
+    }
+
+    // ----- Today's habits -----
+
+    private static View BuildHabitsCard(DashboardViewModel vm, LocalizationService text)
+    {
+        var items = new VerticalStackLayout { Spacing = 0 };
+        BindableLayout.SetItemsSource(items, vm.HabitItems);
+        BindableLayout.SetItemTemplate(items, RowTemplate(vm.ToggleHabitCommand, null, null));
+
+        var card = Ui.Card(new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children = { Ui.Label(text["TodayHabitsTitle"], 18, true), items }
+        });
+        card.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.HasHabits));
+        return card;
+    }
+
+    // ----- Tomorrow and later, folded by default -----
+
+    private static View BuildFoldedList(
         DashboardViewModel vm,
         LocalizationService text,
         string titleBinding,
@@ -321,34 +199,92 @@ public sealed class DashboardPage : ContentPage
         string hasItemsBinding,
         string showBinding,
         System.Collections.IEnumerable source,
-        bool moveToToday,
-        bool moveToTomorrow)
+        string moveLabel,
+        System.Windows.Input.ICommand move)
     {
-        var header = Ui.Small(string.Empty);
-        header.FontSize = 14;
+        var header = Ui.Link(string.Empty);
+        header.FontSize = 15;
         header.SetBinding(Button.TextProperty, titleBinding);
         header.Command = toggle;
 
-        var items = new VerticalStackLayout { Spacing = 7 };
+        var items = new VerticalStackLayout { Spacing = 0 };
         BindableLayout.SetItemsSource(items, source);
-        BindableLayout.SetItemTemplate(items, ItemTemplate(vm, text, moveToToday, moveToTomorrow));
+        BindableLayout.SetItemTemplate(items, RowTemplate(vm.ToggleTaskCommand, moveLabel, move));
         items.SetBinding(IsVisibleProperty, showBinding);
 
-        var card = Ui.Card(new VerticalStackLayout { Spacing = 8, Children = { header, items } });
+        var card = Ui.Card(new VerticalStackLayout { Spacing = 0, Children = { header, items } });
+        card.Padding = new Thickness(16, 8);
         card.SetBinding(IsVisibleProperty, hasItemsBinding);
         return card;
     }
 
-    // ----- Say anything -----
+    /// <summary>One list row: round tick, title with an optional small note, the time, and at most one quiet action.</summary>
+    private static DataTemplate RowTemplate(
+        System.Windows.Input.ICommand tick,
+        string? actionLabel,
+        System.Windows.Input.ICommand? action) => new(() =>
+    {
+        var check = Ui.Check(false);
+        check.SetBinding(Button.TextProperty, nameof(BoardItem.CheckGlyph));
+        check.SetBinding(Button.BackgroundColorProperty,
+            new Binding(nameof(BoardItem.IsDone), converter: new ThemedChoiceConverter("PrimaryColor", null)));
+        check.SetBinding(Button.BorderColorProperty,
+            new Binding(nameof(BoardItem.IsDone), converter: new ThemedChoiceConverter("PrimaryColor", "TextSecondary")));
+        check.Command = tick;
+        check.SetBinding(Button.CommandParameterProperty, ".");
+        check.SetBinding(SemanticProperties.DescriptionProperty, nameof(BoardItem.Title));
+
+        var title = Ui.Label(string.Empty, 16);
+        title.SetBinding(Label.TextProperty, nameof(BoardItem.Title));
+        title.SetBinding(Label.TextDecorationsProperty, nameof(BoardItem.Decorations));
+        var meta = Ui.Secondary(string.Empty, 12);
+        meta.SetBinding(Label.TextProperty, nameof(BoardItem.Meta));
+        meta.SetBinding(IsVisibleProperty, nameof(BoardItem.HasMeta));
+
+        var time = Ui.Label(string.Empty, 14, true);
+        time.VerticalOptions = LayoutOptions.Center;
+        time.SetDynamicResource(Label.TextColorProperty, "PrimaryColor");
+        time.SetBinding(Label.TextProperty, nameof(BoardItem.TimeText));
+        time.SetBinding(IsVisibleProperty, nameof(BoardItem.HasTime));
+
+        var row = new Grid
+        {
+            Padding = new Thickness(0, 10),
+            ColumnSpacing = 12,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Auto },
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Auto },
+                new ColumnDefinition { Width = GridLength.Auto }
+            }
+        };
+        row.Add(check, 0, 0);
+        row.Add(new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center, Children = { title, meta } }, 1, 0);
+        row.Add(time, 2, 0);
+        if (actionLabel is not null && action is not null)
+        {
+            var move = Ui.Small(actionLabel);
+            move.VerticalOptions = LayoutOptions.Center;
+            move.Command = action;
+            move.SetBinding(Button.CommandParameterProperty, ".");
+            row.Add(move, 3, 0);
+        }
+
+        return new VerticalStackLayout { Spacing = 0, Children = { Ui.Hairline(), row } };
+    });
+
+    // ----- Tell Zistara -----
 
     private static View BuildCaptureCard(DashboardViewModel vm, LocalizationService text)
     {
-        var editor = Ui.Editor(text["QuickCapturePrompt"], nameof(DashboardViewModel.QuickCaptureText));
-        editor.MinimumHeightRequest = 80;
+        var editor = Ui.Editor(text["TellZistaraPrompt"], nameof(DashboardViewModel.QuickCaptureText));
+        editor.MinimumHeightRequest = 72;
         editor.MaximumHeightRequest = 160;
-        var capture = Ui.Primary(text["SaveThoughtNow"]);
+        var capture = Ui.Outline(text["SaveCapture"]);
         capture.Command = vm.CaptureCommand;
-        var voice = Ui.Outline(text["SpeakThought"]);
+        var voice = Ui.Small(text["SpeakThought"]);
+        voice.HeightRequest = 46;
         voice.Command = vm.StartVoiceCommand;
         voice.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.CanUseVoice));
         var actions = new Grid
@@ -362,18 +298,23 @@ public sealed class DashboardPage : ContentPage
         };
         actions.Add(capture, 0, 0);
         actions.Add(voice, 1, 0);
-        var captureStatus = Ui.Secondary(string.Empty, 12);
+
+        var captureStatus = Ui.Secondary(string.Empty, 13);
         captureStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.CaptureStatus));
-        var voiceStatus = Ui.Secondary(string.Empty, 11);
+        captureStatus.SetBinding(IsVisibleProperty,
+            new Binding(nameof(DashboardViewModel.CaptureStatus), converter: new NonEmptyStringConverter()));
+        var voiceStatus = Ui.Secondary(string.Empty, 13);
         voiceStatus.SetBinding(Label.TextProperty, nameof(DashboardViewModel.VoiceStatus));
+        voiceStatus.SetBinding(IsVisibleProperty,
+            new Binding(nameof(DashboardViewModel.VoiceStatus), converter: new NonEmptyStringConverter()));
 
         return Ui.Card(new VerticalStackLayout
         {
             Spacing = 8,
             Children =
             {
-                Ui.Label(text["QuickCaptureSimpleTitle"], 18, true),
-                Ui.Secondary(text["QuickCaptureSimpleHint"], 12),
+                Ui.Label(text["TellZistaraTitle"], 18, true),
+                Ui.Secondary(text["TellZistaraHint"], 13),
                 editor,
                 actions,
                 captureStatus,
@@ -384,15 +325,16 @@ public sealed class DashboardPage : ContentPage
 
     private static View BuildReceiptCard(DashboardViewModel vm, LocalizationService text)
     {
-        var receiptItems = new VerticalStackLayout { Spacing = 7 };
+        var receiptItems = new VerticalStackLayout { Spacing = 0 };
         BindableLayout.SetItemsSource(receiptItems, vm.CaptureReceiptItems);
         BindableLayout.SetItemTemplate(receiptItems, new DataTemplate(() =>
         {
-            var icon = Ui.Label(string.Empty, 20, true);
+            var icon = Ui.Label(string.Empty, 16, true);
+            icon.SetDynamicResource(Label.TextColorProperty, "PrimaryColor");
             icon.SetBinding(Label.TextProperty, nameof(CaptureReceiptDisplayItem.Icon));
-            var title = Ui.Label(string.Empty, 14, true);
+            var title = Ui.Label(string.Empty, 15);
             title.SetBinding(Label.TextProperty, nameof(CaptureReceiptDisplayItem.Title));
-            var detail = Ui.Secondary(string.Empty, 11);
+            var detail = Ui.Secondary(string.Empty, 12);
             detail.SetBinding(Label.TextProperty, nameof(CaptureReceiptDisplayItem.Detail));
 
             var tomorrow = Ui.Small(text["MoveToTomorrow"]);
@@ -403,40 +345,36 @@ public sealed class DashboardPage : ContentPage
             cancel.Command = vm.CancelReceiptItemCommand;
             cancel.SetBinding(Button.CommandParameterProperty, ".");
             cancel.SetBinding(IsVisibleProperty, nameof(CaptureReceiptDisplayItem.CanCancel));
-            var actions = new HorizontalStackLayout { Spacing = 7, Children = { tomorrow, cancel } };
 
             var grid = new Grid
             {
-                ColumnSpacing = 10,
+                Padding = new Thickness(0, 10),
+                ColumnSpacing = 12,
                 ColumnDefinitions =
                 {
-                    new ColumnDefinition { Width = GridLength.Auto },
+                    new ColumnDefinition { Width = new GridLength(20) },
                     new ColumnDefinition { Width = GridLength.Star }
                 }
             };
             grid.Add(icon, 0, 0);
-            grid.Add(new VerticalStackLayout { Spacing = 3, Children = { title, detail, actions } }, 1, 0);
-            return Ui.StatusCard(grid);
+            grid.Add(new VerticalStackLayout
+            {
+                Spacing = 4,
+                Children = { title, detail, new HorizontalStackLayout { Spacing = 8, Children = { tomorrow, cancel } } }
+            }, 1, 0);
+            return new VerticalStackLayout { Spacing = 0, Children = { Ui.Hairline(), grid } };
         }));
 
-        var summary = Ui.Label(string.Empty, 14, true);
+        var summary = Ui.Secondary(string.Empty, 13);
         summary.SetBinding(Label.TextProperty, nameof(DashboardViewModel.CaptureReceiptSummary));
         var undo = Ui.Outline(text["UndoCaptureChanges"]);
         undo.Command = vm.UndoCaptureReceiptCommand;
         undo.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.CanUndoCaptureReceipt));
-        var openCaptures = Ui.Small(text["OpenMyCaptures"]);
-        openCaptures.Clicked += (_, _) => Navigate(AppRoutes.BrainDump);
 
         var card = Ui.Card(new VerticalStackLayout
         {
             Spacing = 8,
-            Children =
-            {
-                Ui.Label(text["WhatZistaraUnderstood"], 18, true),
-                summary,
-                receiptItems,
-                new HorizontalStackLayout { Spacing = 8, Children = { undo, openCaptures } }
-            }
+            Children = { Ui.Label(text["WhatZistaraUnderstood"], 18, true), summary, receiptItems, undo }
         });
         card.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.HasCaptureReceipt));
         return card;
@@ -446,13 +384,13 @@ public sealed class DashboardPage : ContentPage
 
     private static View BuildReturnCard(DashboardViewModel vm, LocalizationService text)
     {
-        var stack = new VerticalStackLayout { Spacing = 7 };
+        var stack = new VerticalStackLayout { Spacing = 0 };
         BindableLayout.SetItemsSource(stack, vm.ReturnItems);
         BindableLayout.SetItemTemplate(stack, new DataTemplate(() =>
         {
-            var title = Ui.Label(string.Empty, 14, true);
+            var title = Ui.Label(string.Empty, 15, true);
             title.SetBinding(Label.TextProperty, nameof(ReturnReviewItem.Title));
-            var meta = Ui.Secondary(string.Empty, 11);
+            var meta = Ui.Secondary(string.Empty, 12);
             meta.SetBinding(Label.TextProperty, nameof(ReturnReviewItem.Meta));
             var today = Ui.Small(text["ImportantToday"]);
             today.Command = vm.ReturnToTodayCommand;
@@ -463,16 +401,18 @@ public sealed class DashboardPage : ContentPage
             var remove = Ui.Small(text["NoLongerNeeded"]);
             remove.Command = vm.ReturnNoLongerNeededCommand;
             remove.SetBinding(Button.CommandParameterProperty, ".");
-            return Ui.StatusCard(new VerticalStackLayout
+            return new VerticalStackLayout
             {
-                Spacing = 5,
+                Spacing = 6,
+                Padding = new Thickness(0, 10),
                 Children =
                 {
+                    Ui.Hairline(),
                     title,
                     meta,
-                    new HorizontalStackLayout { Spacing = 6, Children = { today, later, remove } }
+                    new HorizontalStackLayout { Spacing = 8, Children = { today, later, remove } }
                 }
-            });
+            };
         }));
         var finish = Ui.Outline(text["BuildOnlyToday"]);
         finish.Command = vm.FinishReturnFlowCommand;
@@ -481,8 +421,8 @@ public sealed class DashboardPage : ContentPage
             Spacing = 8,
             Children =
             {
-                Ui.Label(text["WelcomeBackGentleTitle"], 19, true),
-                Ui.Secondary(text["WelcomeBackGentleMessage"], 12),
+                Ui.Label(text["WelcomeBackGentleTitle"], 18, true),
+                Ui.Secondary(text["WelcomeBackGentleMessage"], 13),
                 stack,
                 finish
             }
@@ -490,4 +430,27 @@ public sealed class DashboardPage : ContentPage
         card.SetBinding(IsVisibleProperty, nameof(DashboardViewModel.ShowWelcomeBack));
         return card;
     }
+}
+
+/// <summary>Picks one of two texts from a bool.</summary>
+internal sealed class ChoiceConverter(string whenTrue, string whenFalse) : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is true ? whenTrue : whenFalse;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>Picks one of two themed colors from a bool. A null key means transparent.</summary>
+internal sealed class ThemedChoiceConverter(string? whenTrue, string? whenFalse) : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var key = value is true ? whenTrue : whenFalse;
+        return key is null ? Colors.Transparent : Ui.ResourceColor(key, Colors.Gray);
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }

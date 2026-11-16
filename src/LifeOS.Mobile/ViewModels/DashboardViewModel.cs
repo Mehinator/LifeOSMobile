@@ -17,11 +17,11 @@ public sealed record BoardItem(
     string Title,
     TimeOnly? Time,
     string Meta,
+    string TimeText,
     bool IsDone)
 {
-    public string CheckGlyph => IsDone ? "☑" : "☐";
+    public string CheckGlyph => IsDone ? "✓" : string.Empty;
     public TextDecorations Decorations => IsDone ? TextDecorations.Strikethrough : TextDecorations.None;
-    public string TimeText => Time.HasValue ? Time.Value.ToString("HH:mm") : string.Empty;
     public bool HasTime => Time.HasValue;
     public bool HasMeta => !string.IsNullOrEmpty(Meta);
 }
@@ -42,6 +42,7 @@ public sealed record CaptureReceiptDisplayItem(
 
 public sealed partial class DashboardViewModel(
     TaskService tasks,
+    HabitService habits,
     NarrativeCaptureService narrativeCapture,
     ISpeechToTextService speech,
     GrowthFeedbackService growth,
@@ -59,6 +60,7 @@ public sealed partial class DashboardViewModel(
     public ObservableCollection<BoardItem> DoneItems { get; } = new();
     public ObservableCollection<BoardItem> TomorrowItems { get; } = new();
     public ObservableCollection<BoardItem> LaterItems { get; } = new();
+    public ObservableCollection<BoardItem> HabitItems { get; } = new();
     public ObservableCollection<ReturnReviewItem> ReturnItems { get; } = new();
     public ObservableCollection<CaptureReceiptDisplayItem> CaptureReceiptItems { get; } = new();
 
@@ -79,6 +81,8 @@ public sealed partial class DashboardViewModel(
 
     [ObservableProperty] private string _todayProgressText = string.Empty;
     [ObservableProperty] private bool _showTodayEmpty;
+    [ObservableProperty] private double _todayProgress;
+    [ObservableProperty] private bool _hasHabits;
     [ObservableProperty] private bool _hasDoneItems;
     [ObservableProperty] private bool _showDone;
     [ObservableProperty] private string _doneTitle = string.Empty;
@@ -280,6 +284,27 @@ public sealed partial class DashboardViewModel(
         ReturnItems.Clear();
     }
 
+    /// <summary>Ticks a habit for today, or clears the tick. A habit without a tick is "not recorded", never a failure.</summary>
+    [RelayCommand]
+    private Task ToggleHabitAsync(BoardItem? item) => RunAsync(async () =>
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        await habits.ToggleTodayAsync(item.Id);
+        lifeContext.MarkMeaningfulActivity();
+        await LoadHabitsAsync();
+    });
+
+    private async Task LoadHabitsAsync()
+    {
+        var today = await habits.GetTodayAsync();
+        Replace(HabitItems, today.Select(x => new BoardItem(x.Habit.Id, x.Habit.Title, null, string.Empty, string.Empty, x.CompletedToday)));
+        HasHabits = HabitItems.Count > 0;
+    }
+
     private Task MoveAsync(BoardItem? item, DateOnly day) => RunAsync(async () =>
     {
         if (item is null)
@@ -327,6 +352,7 @@ public sealed partial class DashboardViewModel(
                 : text["LocalFallback"];
 
         await LoadTasksAsync();
+        await LoadHabitsAsync();
         UpdateReturnFlow(context.DaysSinceLastVisit);
         UpdateTree();
     }
@@ -346,18 +372,25 @@ public sealed partial class DashboardViewModel(
 
         TodayProgressText = board.TodayTotal == 0
             ? string.Empty
-            : string.Format(text["TodayProgressFormat"], board.TodayDone, board.TodayTotal);
+            : text.Digits(string.Format(text["TodayProgressFormat"], board.TodayDone, board.TodayTotal));
+        TodayProgress = board.TodayTotal == 0 ? 0 : (double)board.TodayDone / board.TodayTotal;
         ShowTodayEmpty = board.TodayTotal == 0;
         HasDoneItems = DoneItems.Count > 0;
-        DoneTitle = $"{text["DoneTodayList"]} ({DoneItems.Count})";
+        DoneTitle = text.Digits($"{text["DoneTodayList"]} ({DoneItems.Count})");
         HasTomorrow = TomorrowItems.Count > 0;
-        TomorrowTitle = $"{text["TomorrowList"]} ({TomorrowItems.Count})";
+        TomorrowTitle = text.Digits($"{text["TomorrowList"]} ({TomorrowItems.Count})");
         HasLater = LaterItems.Count > 0;
-        LaterTitle = $"{text["LaterList"]} ({LaterItems.Count})";
+        LaterTitle = text.Digits($"{text["LaterList"]} ({LaterItems.Count})");
     }
 
     private BoardItem ToItem(BoardTask value, bool isDone) =>
-        new(value.Task.Id, value.Task.Title, value.Time, BuildMeta(value), isDone);
+        new(
+            value.Task.Id,
+            value.Task.Title,
+            value.Time,
+            BuildMeta(value),
+            value.Time.HasValue ? text.Digits(value.Time.Value.ToString("HH:mm")) : string.Empty,
+            isDone);
 
     private string BuildMeta(BoardTask value)
     {
