@@ -22,3 +22,7 @@ secrets.json
 *.jks
 .wrangler/
 node_modules/
+
+# Local release-script backups
+.lifeos-backups/
+.lifeos-*-last-backup.txt
